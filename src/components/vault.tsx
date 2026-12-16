@@ -1,7 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowDownLeft, ArrowUpRight, Bell, Brain, ChevronRight, Flame, LayoutDashboard, ScanLine, BookOpen, X, ShieldCheck, Sparkles } from "lucide-react";
-import logo from "@/assets/delta-vault-brand.png.asset.json";
 
 const navigation = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -17,7 +16,7 @@ export function VaultShell({ children }: { children: ReactNode }) {
   useEffect(() => setHydrated(true), []);
   return <div className="vault-app" data-ready={hydrated ? "true" : "false"}>
     <header className="topbar"><div className="topbar-inner">
-      <Link to="/" className="brand" aria-label="DELTA VAULT home"><img src={logo.url} width="42" height="42" alt="" fetchPriority="high" /><span>DELTA<span className="brand-light">VAULT</span><small>YOUR EDGE. PROTECTED.</small></span></Link>
+      <Link to="/" className="brand" aria-label="DELTA VAULT home"><img src="/favicon.png" width="42" height="42" alt="" fetchPriority="high" /><span>DELTA<span className="brand-light">VAULT</span><small>YOUR EDGE. PROTECTED.</small></span></Link>
       <nav className="desktop-nav" aria-label="Main navigation">{navigation.map(({to,label,icon:Icon}) => <Link key={to} to={to} className={pathname === to ? "nav-link active" : "nav-link"}><Icon size={16}/>{label}</Link>)}</nav>
       <div className="header-actions"><span className="session-status"><i/> London session</span><button className="icon-button notification-button" aria-label="Notifications" onClick={() => setNotifications(!notifications)}><Bell size={19}/><i/></button><button className="avatar" aria-label="View trader profile" onClick={() => setNotifications(true)}>AG</button></div>
     </div></header>
