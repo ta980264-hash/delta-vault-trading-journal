@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## DELTA VAULT architecture
+- Keep each primary bottom-navigation destination in a separate TanStack route so navigation remains shareable.
+- Shared presentation lives in src/components/vault.tsx; use semantic theme tokens in src/styles.css for consistent dark surfaces.
+- This design preview uses explicitly labeled sample trading and psychology data, with no implied live feed, AI analysis or persisted trade records.
+- Chart screenshot previews remain on the visitor's device and are not sent to an external service.
