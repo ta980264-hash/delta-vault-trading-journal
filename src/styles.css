@@ -633,3 +633,271 @@ body { color:var(--foreground); }
   }
   .bottom-link.active svg { color:oklch(.82 .045 22); }
 }
+
+/* RedotPay-inspired crimson glass material system */
+:root {
+  --background: #050506;
+  --foreground: #f6f4f5;
+  --card: #141417;
+  --card-foreground: #f6f4f5;
+  --popover: #141417;
+  --popover-foreground: #f6f4f5;
+  --primary: #d9275a;
+  --primary-foreground: #fff9fb;
+  --secondary: #1c1c20;
+  --secondary-foreground: #f6f4f5;
+  --muted: #202024;
+  --muted-foreground: #99959a;
+  --accent: #581326;
+  --accent-foreground: #fff9fb;
+  --border: rgba(255,255,255,.08);
+  --input: rgba(255,255,255,.10);
+  --ring: #d9275a;
+  --success: #27d7a1;
+  --success-foreground: #061711;
+  --gold: #c7c1c4;
+  --surface-glow: rgba(136,19,55,.16);
+}
+html, body { min-height:100%; background:#050506; }
+body { color:var(--foreground); }
+.vault-app {
+  background:radial-gradient(circle at 50% 0%,rgba(136,19,55,.42) 0%,rgba(76,5,25,.18) 45%,rgba(5,5,6,1) 80%),#050506;
+}
+.topbar {
+  background:rgba(5,5,6,.38);
+  border-bottom-color:rgba(255,255,255,.06);
+  backdrop-filter:blur(24px);
+  -webkit-backdrop-filter:blur(24px);
+}
+.overview-strip {
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  gap:0;
+  margin-bottom:28px;
+  padding:0;
+  overflow:visible;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+}
+.streak-badge {
+  position:relative;
+  z-index:0;
+  width:100%;
+  min-height:94px;
+  padding:18px 21px 34px;
+  border:1px solid rgba(255,255,255,.08);
+  border-radius:22px;
+  background:linear-gradient(135deg,#581326 0%,#240911 60%,#12090C 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 14px 32px rgba(0,0,0,.42);
+}
+.streak-icon {
+  flex-shrink:0;
+  color:#f0bac9;
+  border:1px solid rgba(255,255,255,.12);
+  background:rgba(12,7,9,.34);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10);
+}
+.streak-badge strong span, .tiny-badge {
+  color:#f3dbe3;
+  border-color:rgba(255,255,255,.12);
+  background:rgba(10,7,9,.30);
+}
+.streak-badge small { color:rgba(255,255,255,.68); }
+.streak-bars i { background:#e5a6ba; }
+.strip-results {
+  position:relative;
+  z-index:1;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:12px;
+  width:100%;
+  min-height:74px;
+  margin-top:-18px;
+  padding:15px 17px;
+  border:1px solid rgba(255,255,255,.08);
+  border-radius:22px;
+  background:rgba(24,24,28,.62);
+  backdrop-filter:blur(24px);
+  -webkit-backdrop-filter:blur(24px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 12px 32px rgba(0,0,0,.65);
+}
+.strip-results>.caption { color:rgba(255,255,255,.55); }
+.result-pills { display:flex; align-items:center; flex-wrap:nowrap; gap:8px; }
+.result {
+  min-width:0;
+  padding:8px 10px;
+  border-radius:999px;
+  white-space:nowrap;
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+}
+.win { color:#49dda9; background:rgba(28,148,105,.14); border-color:rgba(66,219,164,.20); }
+.loss { color:#d8839a; background:rgba(112,20,47,.26); border-color:rgba(180,47,82,.22); }
+.be { color:#d6d4d8; background:rgba(190,196,207,.10); border-color:rgba(220,224,234,.15); }
+.hero-action-dock { display:flex; align-items:center; gap:8px; margin-left:auto; }
+.hero-action-dock a {
+  display:grid;
+  width:38px;
+  height:38px;
+  place-items:center;
+  border:1px solid rgba(255,255,255,.10);
+  border-radius:50%;
+  color:#e6e2e5;
+  background:rgba(255,255,255,.055);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.11);
+}
+.hero-action-dock a:hover { color:#fff; background:rgba(217,39,90,.22); border-color:rgba(217,39,90,.32); }
+.dashboard-overview {
+  margin-bottom:22px;
+  padding:20px;
+  border:1px solid rgba(255,255,255,.08);
+  border-top:1px solid rgba(255,255,255,.10);
+  border-radius:28px;
+  background:rgba(20,20,23,.85);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.045),0 20px 48px rgba(0,0,0,.28);
+}
+.dashboard-overview .stats-grid {
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:0;
+  margin-bottom:18px;
+  padding-bottom:16px;
+  border-bottom:1px solid rgba(255,255,255,.09);
+}
+.dashboard-overview .stat-card {
+  min-width:0;
+  padding:14px 17px;
+  border:0;
+  border-right:1px solid rgba(255,255,255,.08);
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+}
+.dashboard-overview .stat-card:last-child { border-right:0; }
+.dashboard-overview-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(280px,343px);
+  align-items:start;
+  gap:20px;
+}
+.dashboard-overview .market-card {
+  min-width:0;
+  padding:5px 8px 0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+}
+.dashboard-overview .right-column { gap:15px; }
+.dashboard-overview .quick-actions {
+  border-color:rgba(255,255,255,.075);
+  background:rgba(255,255,255,.025);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+}
+.action-icon, .action-icon.neutral {
+  width:38px;
+  height:38px;
+  flex-shrink:0;
+  border:1px solid rgba(255,255,255,.09);
+  border-radius:50%;
+  color:#f0b8c8;
+  background:rgba(136,19,55,.20);
+}
+.action-icon.neutral { color:#c8c5ca; background:rgba(255,255,255,.07); }
+.psychology-card {
+  border-color:rgba(255,255,255,.10);
+  background:linear-gradient(110deg,rgba(127,22,52,.55) 0%,rgba(54,12,24,.45) 55%,rgba(22,14,18,.55) 100%);
+  backdrop-filter:blur(20px);
+  -webkit-backdrop-filter:blur(20px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 14px 32px rgba(0,0,0,.30);
+}
+.insight-icon, .insight-tip svg, .psychology-card>.text-link { color:#e5a0b4; }
+.primary-button {
+  border-color:rgba(255,255,255,.14);
+  background:linear-gradient(135deg,#9b1f46,#591326);
+  box-shadow:0 8px 24px rgba(107,16,45,.30),inset 0 1px 0 rgba(255,255,255,.14);
+}
+.dashboard-grid { gap:20px; }
+.glass { border-color:rgba(255,255,255,.08); }
+@media(max-width:900px) {
+  .dashboard-overview-row { grid-template-columns:minmax(0,1fr) minmax(260px,280px); gap:16px; }
+  .dashboard-overview .stat-card { padding:14px 10px; }
+}
+@media(max-width:700px) {
+  .vault-app {
+    background:radial-gradient(circle at 50% 0%,rgba(136,19,55,.42) 0%,rgba(76,5,25,.18) 45%,rgba(5,5,6,1) 80%),#050506;
+  }
+  .topbar { background:rgba(5,5,6,.40); }
+  .overview-strip { display:block; margin-bottom:22px; padding:0; }
+  .streak-badge { min-height:88px; padding:17px 15px 30px; border-radius:20px; }
+  .streak-icon { width:37px; height:37px; }
+  .streak-badge { gap:11px; }
+  .streak-badge strong { font-size:12px; }
+  .streak-badge small { font-size:9px; }
+  .strip-results {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    justify-items:stretch;
+    gap:12px;
+    margin-top:-17px;
+    padding:13px 11px;
+    border-top:1px solid rgba(255,255,255,.12);
+    border-radius:20px;
+  }
+  .result-pills { width:100%; gap:5px; }
+  .result { flex:1 1 0; justify-content:center; padding:8px 4px; font-size:10px; gap:4px; }
+  .result small { font-size:8px; }
+  .hero-action-dock { justify-content:flex-end; gap:8px; }
+  .hero-action-dock a { width:36px; height:36px; }
+  .dashboard-overview { margin-bottom:18px; padding:13px; border-radius:24px; }
+  .dashboard-overview .stats-grid {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:0;
+    margin-bottom:14px;
+    padding-bottom:0;
+  }
+  .dashboard-overview .stat-card { padding:14px 10px 13px; border-right:0; }
+  .dashboard-overview .stat-card:nth-child(odd) { border-right:1px solid rgba(255,255,255,.08); }
+  .dashboard-overview .stat-card:nth-child(-n+2) { border-bottom:1px solid rgba(255,255,255,.08); }
+  .dashboard-overview .stat-card:nth-child(even) { border-right:0; }
+  .dashboard-overview-row { display:flex; flex-direction:column; gap:16px; }
+  .dashboard-overview-row>* { width:100%; }
+  .dashboard-overview .market-card { padding:8px 3px 0; }
+  .dashboard-overview .right-column { display:contents; }
+  .dashboard-overview .quick-actions { order:2; padding:18px; }
+  .dashboard-overview .psychology-card { order:4; padding:19px; }
+  .dashboard-overview .psychology-card h3 { font-size:16px; }
+  .dashboard-overview .psychology-card>p { font-size:11px; }
+  .dashboard-grid { display:flex; flex-direction:column; gap:16px; }
+  .dashboard-grid>* { width:100%; }
+  .dashboard-grid .recent-card { order:3; }
+  .dashboard-grid .session-card { order:5; }
+  .bottom-nav {
+    display:flex;
+    justify-content:space-around;
+    align-items:center;
+    position:fixed;
+    left:12px;
+    right:12px;
+    bottom:max(10px,env(safe-area-inset-bottom));
+    z-index:30;
+    width:auto;
+    min-width:0;
+    gap:2px;
+    padding:8px 7px;
+    border:1px solid rgba(255,255,255,.10);
+    border-radius:999px;
+    background:rgba(28,28,32,.72);
+    backdrop-filter:blur(24px);
+    -webkit-backdrop-filter:blur(24px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 12px 36px rgba(0,0,0,.55);
+  }
+  .bottom-link { flex:1 1 0; min-width:0; width:auto; height:48px; justify-content:center; gap:4px; border-radius:999px; font-size:9px; color:#aaa6ac; }
+  .bottom-link.active { color:#f44370; background:rgba(136,19,55,.18); box-shadow:inset 0 1px 0 rgba(255,255,255,.08); }
+  .bottom-link.active svg { color:#f44370; }
+  .bottom-link.active:before { display:none; }
+}
