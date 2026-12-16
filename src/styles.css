@@ -552,3 +552,84 @@ body { color:var(--foreground); }
   .bottom-link.active svg { color:oklch(.83 .13 20); }
   .bottom-link.active:before { display:none; }
 }
+
+/* Reference-tuned obsidian surfaces: keep crimson confined to the header and states. */
+:root {
+  --background: oklch(0.11 0.001 285);
+  --foreground: oklch(0.97 0.002 285);
+  --card: oklch(0.15 0.002 285);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.15 0.002 285);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.39 0.085 22);
+  --primary-foreground: oklch(0.98 0.002 285);
+  --secondary: oklch(0.18 0.003 285);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.17 0.002 285);
+  --muted-foreground: oklch(0.68 0.006 285);
+  --accent: oklch(0.28 0.055 22);
+  --accent-foreground: var(--foreground);
+  --border: oklch(0.82 0.003 285 / 0.085);
+  --input: var(--border);
+  --ring: oklch(0.48 0.09 22);
+  --success: oklch(0.70 0.15 165);
+  --success-foreground: oklch(0.16 0.03 165);
+  --gold: oklch(0.78 0.008 285);
+  --surface-glow: oklch(0.24 0.055 22 / 0.11);
+}
+.vault-app {
+  background:radial-gradient(ellipse 76% 250px at 50% -38px,oklch(.27 .055 22 / .13),transparent 78%),var(--background);
+}
+.topbar {
+  background:linear-gradient(180deg,oklch(.17 .025 22 / .16),oklch(.08 .003 285 / .44));
+  border-bottom-color:oklch(1 0 0 / .055);
+}
+.glass, .overview-strip {
+  border:1px solid oklch(1 0 0 / .075);
+  background:linear-gradient(145deg,oklch(1 0 0 / .032),oklch(.14 .004 285 / .58) 58%,oklch(.12 .002 285 / .74));
+  box-shadow:inset 0 1px 0 oklch(1 0 0 / .055),inset 0 -1px 0 oklch(1 0 0 / .018),0 18px 44px oklch(0 0 0 / .28);
+}
+.overview-strip {
+  border-color:oklch(1 0 0 / .075);
+  background:linear-gradient(135deg,oklch(1 0 0 / .032),oklch(.13 .012 22 / .35));
+  box-shadow:inset 0 1px 0 oklch(1 0 0 / .06),0 16px 38px oklch(0 0 0 / .24);
+}
+.streak-icon {
+  color:oklch(.66 .11 22);
+  border-color:oklch(.50 .075 22 / .25);
+  background:linear-gradient(145deg,oklch(.31 .07 22 / .25),oklch(.16 .025 22 / .16));
+  box-shadow:inset 0 1px 0 oklch(1 0 0 / .07),0 0 22px oklch(.26 .055 22 / .09);
+}
+.streak-badge strong span, .tiny-badge {
+  color:oklch(.73 .07 22);
+  border-color:oklch(.56 .07 22 / .18);
+  background:oklch(.27 .05 22 / .22);
+}
+.win { color:oklch(.73 .14 165); background:oklch(.42 .10 165 / .10); border-color:oklch(.64 .12 165 / .16); }
+.loss { color:oklch(.65 .10 20); background:oklch(.27 .07 20 / .20); border-color:oklch(.48 .075 20 / .19); }
+.be { color:oklch(.82 .008 250); background:oklch(.62 .008 250 / .06); border-color:oklch(.78 .008 250 / .12); }
+.psychology-card {
+  background:linear-gradient(145deg,oklch(1 0 0 / .035),oklch(.14 .006 285 / .60));
+  border-color:oklch(1 0 0 / .075);
+}
+.primary-button {
+  background:linear-gradient(145deg,oklch(.39 .085 22),oklch(.29 .06 22));
+  border-color:oklch(.58 .075 22 / .32);
+  box-shadow:0 7px 22px oklch(.20 .045 22 / .18),inset 0 1px 0 oklch(1 0 0 / .10);
+}
+@media(max-width:700px) {
+  .vault-app {
+    background:radial-gradient(ellipse 94% 245px at 50% -30px,oklch(.27 .055 22 / .15),transparent 78%),var(--background);
+  }
+  .topbar { background:linear-gradient(180deg,oklch(.16 .022 22 / .19),oklch(.08 .003 285 / .48)); }
+  .bottom-nav {
+    border-color:oklch(1 0 0 / .09);
+    background:linear-gradient(145deg,oklch(.16 .003 285 / .92),oklch(.105 .002 285 / .94));
+    box-shadow:inset 0 1px 0 oklch(1 0 0 / .07),0 12px 38px oklch(0 0 0 / .52);
+  }
+  .bottom-link.active {
+    background:linear-gradient(145deg,oklch(.30 .055 22 / .42),oklch(.22 .035 22 / .27));
+    box-shadow:inset 0 1px 0 oklch(1 0 0 / .08);
+  }
+  .bottom-link.active svg { color:oklch(.82 .045 22); }
+}
