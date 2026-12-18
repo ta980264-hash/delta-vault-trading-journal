@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   ScanLine,
   BookOpen,
+  Newspaper,
   X,
   ShieldCheck,
   Sparkles,
@@ -18,6 +19,7 @@ import logo from "@/assets/delta-vault-brand.png.asset.json";
 
 const navigation = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/news", label: "News", icon: Newspaper },
   { to: "/scanner", label: "Scanner", icon: ScanLine },
   { to: "/journal", label: "Journal", icon: BookOpen },
   { to: "/insights", label: "Insights", icon: Brain },
@@ -104,7 +106,12 @@ export function VaultShell({ children }: { children: ReactNode }) {
       </main>
       <nav className="bottom-nav" aria-label="Mobile navigation">
         {navigation.map(({ to, label, icon: Icon }) => (
-          <Link key={to} to={to} className={pathname === to ? "bottom-link active" : "bottom-link"}>
+          <Link
+            key={to}
+            to={to}
+            aria-current={pathname === to ? "page" : undefined}
+            className={`bottom-link ${to === "/scanner" ? "bottom-link-primary" : ""} ${pathname === to ? "active" : ""}`}
+          >
             <Icon size={21} />
             <span>{label}</span>
           </Link>

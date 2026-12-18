@@ -157,7 +157,7 @@
 
 /* DELTA VAULT — obsidian, frosted surfaces and precise crimson accents. */
 @theme inline {
-  --font-sans: "DM Sans", sans-serif;
+  --font-sans: "Plus Jakarta Sans", sans-serif;
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-gold: var(--gold);
@@ -188,7 +188,7 @@
 }
 body {
   margin: 0;
-  font-family: "DM Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", sans-serif;
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
 }
@@ -236,7 +236,7 @@ h3,
 .brand,
 .stat-value,
 .price {
-  font-family: "Manrope", sans-serif;
+  font-family: "Plus Jakarta Sans", sans-serif;
 }
 .vault-app {
   min-height: 100vh;
@@ -276,7 +276,7 @@ h3,
 }
 .brand small {
   display: block;
-  font-family: "DM Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", sans-serif;
   font-size: 7px;
   letter-spacing: 2.1px;
   color: var(--muted-foreground);
@@ -579,7 +579,7 @@ h1 {
   margin-top: 16px;
 }
 .stat-value small {
-  font-family: "DM Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", sans-serif;
   font-size: 14px;
   color: var(--muted-foreground);
   font-weight: 400;
@@ -1015,7 +1015,7 @@ h2 {
 }
 blockquote {
   margin: 0;
-  font-family: "Manrope", sans-serif;
+  font-family: "Plus Jakarta Sans", sans-serif;
   font-size: 16px;
   font-weight: 500;
   line-height: 1.65;
@@ -1894,7 +1894,7 @@ blockquote {
 
 /* DELTA VAULT monochrome trading terminal */
 @theme inline {
-  --font-sans: "Inter", sans-serif;
+  --font-sans: "Plus Jakarta Sans", sans-serif;
   --font-mono: "JetBrains Mono", monospace;
   --color-loss: var(--loss);
 }
@@ -1926,7 +1926,7 @@ blockquote {
   --surface-glow: transparent;
 }
 body {
-  font-family: "Inter", sans-serif;
+  font-family: "Plus Jakarta Sans", sans-serif;
   background: #000;
   color: #fff;
 }
@@ -1937,7 +1937,7 @@ body {
   filter: grayscale(1) brightness(0) invert(1);
 }
 .brand small {
-  font-family: "Inter", sans-serif;
+  font-family: "Plus Jakarta Sans", sans-serif;
 }
 h1,
 h2,
@@ -1946,7 +1946,7 @@ h3,
 .stat-value,
 .price,
 blockquote {
-  font-family: "Inter", sans-serif;
+  font-family: "Plus Jakarta Sans", sans-serif;
 }
 .stat-value,
 .price,
@@ -2223,5 +2223,312 @@ blockquote {
   }
   .bottom-nav {
     background: rgba(9, 9, 11, 0.94);
+  }
+}
+
+.market-pulse-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 20px;
+}
+.pulse-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 13px 15px;
+}
+.pulse-icon,
+.news-brief-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--muted-foreground);
+}
+.pulse-card > div {
+  min-width: 0;
+  flex: 1;
+}
+.pulse-label,
+.news-category,
+.gold-impact-line > span,
+.catalyst-mark {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+.pulse-card strong {
+  display: block;
+  margin-top: 5px;
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pulse-card strong small {
+  color: var(--muted-foreground);
+  font-size: 10px;
+  font-weight: 400;
+}
+.pulse-footnote {
+  color: var(--muted-foreground);
+  font-size: 8px;
+  white-space: nowrap;
+}
+.bottom-nav {
+  gap: 4px;
+}
+.bottom-link {
+  flex: 1;
+  min-width: 0;
+}
+.bottom-link-primary {
+  transform: translateY(-9px);
+}
+.bottom-link-primary svg {
+  box-sizing: content-box;
+  width: 21px;
+  height: 21px;
+  padding: 11px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--foreground);
+  color: var(--background);
+}
+.bottom-link-primary.active svg {
+  background: var(--foreground);
+  color: var(--background);
+}
+.bottom-link-primary span {
+  margin-top: -5px;
+  color: var(--foreground);
+}
+.news-brief {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  margin-bottom: 25px;
+}
+.news-brief > div:nth-child(2) {
+  flex: 1;
+}
+.news-brief p {
+  margin-top: 5px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.news-brief > .text-link {
+  white-space: nowrap;
+}
+.news-feed-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.news-feed-header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 14px;
+}
+.news-feed-header h2 {
+  margin-bottom: 5px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.news-filters {
+  display: flex;
+  gap: 5px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.news-filter {
+  padding: 7px 11px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 10px;
+}
+.news-filter.selected {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.news-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.news-item {
+  padding: 16px 18px;
+}
+.news-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.news-category {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  letter-spacing: 0;
+  font-size: 9px;
+}
+.impact-badge {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: 9px;
+  white-space: nowrap;
+}
+.impact-high {
+  color: var(--foreground);
+  border-color: color-mix(in oklch, var(--foreground) 28%, var(--border));
+}
+.impact-medium {
+  color: var(--muted-foreground);
+}
+.news-item-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.9fr);
+  gap: 20px;
+  align-items: center;
+  margin-top: 15px;
+}
+.news-item h3 {
+  margin: 5px 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.gold-impact-line {
+  padding-left: 14px;
+  border-left: 1px solid var(--border);
+}
+.gold-impact-line > span {
+  font-size: 8px;
+}
+.gold-impact-line p {
+  margin-top: 5px;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  line-height: 1.55;
+}
+.news-sample-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: 8px;
+  letter-spacing: 0.06em;
+}
+.catalyst-badge {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 7px 10px;
+  padding: 12px;
+  margin: 13px 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: color-mix(in oklch, var(--foreground) 2%, transparent);
+}
+.catalyst-badge strong {
+  font-size: 10px;
+  font-weight: 600;
+}
+.catalyst-badge p {
+  grid-column: 1 / -1;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.catalyst-mark {
+  letter-spacing: 0.08em;
+}
+.impact-high {
+  font-size: 9px;
+}
+@media (max-width: 900px) {
+  .news-item-body {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .gold-impact-line {
+    padding: 0;
+    border-left: 0;
+  }
+}
+@media (max-width: 700px) {
+  .market-pulse-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .pulse-card {
+    padding: 11px 12px;
+  }
+  .news-brief {
+    align-items: flex-start;
+    padding: 14px;
+  }
+  .news-brief-icon {
+    width: 29px;
+    height: 29px;
+  }
+  .news-brief > .text-link {
+    display: none;
+  }
+  .news-feed-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .news-feed-header h2 {
+    font-size: 16px;
+  }
+  .news-filters {
+    align-self: stretch;
+  }
+  .news-filter {
+    flex: 1;
+  }
+  .news-item {
+    padding: 14px;
+  }
+  .news-item-body {
+    margin-top: 12px;
+  }
+  .news-item h3 {
+    font-size: 14px;
+  }
+  .catalyst-badge {
+    grid-template-columns: auto 1fr;
+  }
+  .catalyst-badge .impact-high {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .bottom-link {
+    font-size: 8px;
+  }
+  .bottom-link-primary {
+    transform: translateY(-8px);
+  }
+  .bottom-link-primary svg {
+    padding: 9px;
   }
 }

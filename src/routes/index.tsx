@@ -1,16 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { z } from "zod";
-import { ArrowRight, Activity, Target, TrendingUp } from "lucide-react";
-import { VaultShell, PageHeading, MarketChart, TradeList } from "@/components/vault";
+import { ArrowRight, Activity, Target, TrendingUp, Gauge, ShieldCheck, Clock3 } from "lucide-react";
+import { VaultShell, PageHeading, TradeList } from "@/components/vault";
 
 export const Route = createFileRoute("/")({
-  validateSearch: z.object({ period: z.string().optional() }),
   head: () => ({
     meta: [
       { title: "Dashboard — DELTA VAULT" },
       {
         name: "description",
-        content: "Your XAUUSD trading terminal. Performance, market data and recent trades.",
+        content:
+          "Your XAUUSD trading terminal. Portfolio performance, market conditions and recent trades.",
       },
       { property: "og:title", content: "Dashboard — DELTA VAULT" },
       { property: "og:description", content: "A focused XAUUSD trading terminal." },
@@ -21,9 +20,6 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const { period: rawPeriod } = Route.useSearch();
-  const period = ["15M", "1H", "4H", "1D"].includes(rawPeriod ?? "") ? rawPeriod! : "1H";
-
   return (
     <VaultShell>
       <PageHeading
@@ -45,33 +41,43 @@ function Index() {
           <Stat label="DISCIPLINE" value="92" suffix="/ 100" icon={<Activity size={16} />} />
         </div>
       </section>
-      <section className="glass market-card terminal-market">
-        <div className="row">
+      <section className="market-pulse-grid" aria-label="Market conditions">
+        <article className="glass pulse-card">
+          <span className="pulse-icon">
+            <Gauge size={15} />
+          </span>
           <div>
-            <div className="section-label">
-              <span className="gold-symbol">Au</span> XAUUSD{" "}
-              <span className="caption">Gold / US Dollar</span>
-            </div>
-            <p className="terminal-caption">Live market chart · OANDA</p>
+            <span className="pulse-label">FEAR &amp; GREED</span>
+            <strong className="numeric">
+              62 <small>· Greed</small>
+            </strong>
           </div>
-          <span className="market-source">TRADINGVIEW</span>
-        </div>
-        <div className="chart-toolbar">
-          <span className="chart-label">MARKET</span>
-          <div className="period-controls">
-            {["15M", "1H", "4H", "1D"].map((p) => (
-              <Link
-                key={p}
-                to="/"
-                search={{ period: p }}
-                className={period === p ? "selected" : ""}
-              >
-                {p}
-              </Link>
-            ))}
+          <span className="pulse-footnote">Illustrative</span>
+        </article>
+        <article className="glass pulse-card">
+          <span className="pulse-icon">
+            <Clock3 size={15} />
+          </span>
+          <div>
+            <span className="pulse-label">ACTIVE SESSION</span>
+            <strong>
+              NY Session <small>· Normal</small>
+            </strong>
           </div>
-        </div>
-        <MarketChart period={period} />
+          <span className="pulse-footnote">Illustrative</span>
+        </article>
+        <article className="glass pulse-card">
+          <span className="pulse-icon">
+            <ShieldCheck size={15} />
+          </span>
+          <div>
+            <span className="pulse-label">DAILY RISK GUARD</span>
+            <strong>
+              Daily Loss Cap: <span className="numeric">2.0%</span> remaining
+            </strong>
+          </div>
+          <span className="pulse-footnote">Sample</span>
+        </article>
       </section>
       <section className="glass recent-card terminal-recent">
         <div className="row">
