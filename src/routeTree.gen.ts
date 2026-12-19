@@ -12,7 +12,11 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as InsightsRouteImport } from './routes/insights'
 import { Route as JournalRouteImport } from './routes/journal'
+import { Route as NewsRouteImport } from './routes/news'
 import { Route as ScannerRouteImport } from './routes/scanner'
+import { Route as ApiFearGreedRouteImport } from './routes/api.fear-greed'
+import { Route as ApiGoldPriceRouteImport } from './routes/api.gold-price'
+import { Route as ApiNewsRouteImport } from './routes/api.news'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -29,9 +33,29 @@ const JournalRoute = JournalRouteImport.update({
   path: '/journal',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NewsRoute = NewsRouteImport.update({
+  id: '/news',
+  path: '/news',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ScannerRoute = ScannerRouteImport.update({
   id: '/scanner',
   path: '/scanner',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFearGreedRoute = ApiFearGreedRouteImport.update({
+  id: '/api/fear-greed',
+  path: '/api/fear-greed',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiGoldPriceRoute = ApiGoldPriceRouteImport.update({
+  id: '/api/gold-price',
+  path: '/api/gold-price',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiNewsRoute = ApiNewsRouteImport.update({
+  id: '/api/news',
+  path: '/api/news',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -39,34 +63,75 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/insights': typeof InsightsRoute
   '/journal': typeof JournalRoute
+  '/news': typeof NewsRoute
   '/scanner': typeof ScannerRoute
+  '/api/fear-greed': typeof ApiFearGreedRoute
+  '/api/gold-price': typeof ApiGoldPriceRoute
+  '/api/news': typeof ApiNewsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/insights': typeof InsightsRoute
   '/journal': typeof JournalRoute
+  '/news': typeof NewsRoute
   '/scanner': typeof ScannerRoute
+  '/api/fear-greed': typeof ApiFearGreedRoute
+  '/api/gold-price': typeof ApiGoldPriceRoute
+  '/api/news': typeof ApiNewsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/insights': typeof InsightsRoute
   '/journal': typeof JournalRoute
+  '/news': typeof NewsRoute
   '/scanner': typeof ScannerRoute
+  '/api/fear-greed': typeof ApiFearGreedRoute
+  '/api/gold-price': typeof ApiGoldPriceRoute
+  '/api/news': typeof ApiNewsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/insights' | '/journal' | '/scanner'
+  fullPaths:
+    | '/'
+    | '/insights'
+    | '/journal'
+    | '/news'
+    | '/scanner'
+    | '/api/fear-greed'
+    | '/api/gold-price'
+    | '/api/news'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/insights' | '/journal' | '/scanner'
-  id: '__root__' | '/' | '/insights' | '/journal' | '/scanner'
+  to:
+    | '/'
+    | '/insights'
+    | '/journal'
+    | '/news'
+    | '/scanner'
+    | '/api/fear-greed'
+    | '/api/gold-price'
+    | '/api/news'
+  id:
+    | '__root__'
+    | '/'
+    | '/insights'
+    | '/journal'
+    | '/news'
+    | '/scanner'
+    | '/api/fear-greed'
+    | '/api/gold-price'
+    | '/api/news'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   InsightsRoute: typeof InsightsRoute
   JournalRoute: typeof JournalRoute
+  NewsRoute: typeof NewsRoute
   ScannerRoute: typeof ScannerRoute
+  ApiFearGreedRoute: typeof ApiFearGreedRoute
+  ApiGoldPriceRoute: typeof ApiGoldPriceRoute
+  ApiNewsRoute: typeof ApiNewsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -92,11 +157,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof JournalRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/news': {
+      id: '/news'
+      path: '/news'
+      fullPath: '/news'
+      preLoaderRoute: typeof NewsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/scanner': {
       id: '/scanner'
       path: '/scanner'
       fullPath: '/scanner'
       preLoaderRoute: typeof ScannerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/fear-greed': {
+      id: '/api/fear-greed'
+      path: '/api/fear-greed'
+      fullPath: '/api/fear-greed'
+      preLoaderRoute: typeof ApiFearGreedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/gold-price': {
+      id: '/api/gold-price'
+      path: '/api/gold-price'
+      fullPath: '/api/gold-price'
+      preLoaderRoute: typeof ApiGoldPriceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/news': {
+      id: '/api/news'
+      path: '/api/news'
+      fullPath: '/api/news'
+      preLoaderRoute: typeof ApiNewsRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -106,7 +199,11 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   InsightsRoute: InsightsRoute,
   JournalRoute: JournalRoute,
+  NewsRoute: NewsRoute,
   ScannerRoute: ScannerRoute,
+  ApiFearGreedRoute: ApiFearGreedRoute,
+  ApiGoldPriceRoute: ApiGoldPriceRoute,
+  ApiNewsRoute: ApiNewsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
