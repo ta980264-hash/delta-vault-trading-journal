@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
-import { CalendarDays, ChevronRight, Newspaper, Radio, TrendingUp } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CalendarDays, ChevronRight, Newspaper, Radio, RefreshCw, TrendingUp } from "lucide-react";
 import { VaultShell, PageHeading } from "@/components/vault";
 
 export const Route = createFileRoute("/news")({
@@ -21,62 +21,66 @@ export const Route = createFileRoute("/news")({
 
 type Impact = "High" | "Medium";
 type NewsItem = {
-  time: string;
+  id: string;
+  kind: "headline" | "calendar";
+  timestamp: string;
   category: string;
   title: string;
   impact: Impact;
   source: string;
-  gold: string;
+  sourceUrl: string;
+  impactOnGold: string;
 };
-
-const items: NewsItem[] = [
-  {
-    time: "08:30 ET · Calendar",
-    category: "INFLATION",
-    title: "U.S. Consumer Price Index",
-    impact: "High",
-    source: "Illustrative economic calendar item",
-    gold: "A hotter print can lift USD yields and weigh on gold; a softer print may support demand.",
-  },
-  {
-    time: "10:00 ET · Calendar",
-    category: "CENTRAL BANK",
-    title: "Federal Reserve rate decision",
-    impact: "High",
-    source: "Illustrative economic calendar item",
-    gold: "Hawkish guidance can pressure XAUUSD; a dovish tone may support bullion.",
-  },
-  {
-    time: "09:15 ET · Macro watch",
-    category: "LABOR",
-    title: "U.S. ADP employment change",
-    impact: "Medium",
-    source: "Illustrative macro watch item",
-    gold: "Stronger labor data may reinforce higher-rate expectations and add pressure to gold.",
-  },
-  {
-    time: "14:00 ET · Macro watch",
-    category: "BONDS",
-    title: "U.S. Treasury yields and dollar check-in",
-    impact: "Medium",
-    source: "Illustrative market headline",
-    gold: "A softer dollar or easing real yields can provide a tailwind; watch for confirmation.",
-  },
-];
+type NewsResponse = { items: NewsItem[]; fetchedAt: string; stale?: boolean };
 
 function News() {
   const [filter, setFilter] = useState<"All" | Impact>("All");
+  const [items, setItems] = useState<NewsItem[]>([]);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      try {
+        const response = await fetch("/api/news", { cache: "no-store" });
+        if (!response.ok) throw new Error("News feed unavailable");
+        const result = (await response.json()) as NewsResponse;
+        if (!active) return;
+        setItems(result.items);
+        setFetchedAt(result.fetchedAt);
+        setStale(Boolean(result.stale));
+        setFailed(false);
+      } catch {
+        if (active) setFailed(true);
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 5 * 60 * 1000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [retry]);
+
   const visibleItems = items.filter((item) => filter === "All" || item.impact === filter);
+  const updatedLabel = fetchedAt
+    ? `Updated ${new Date(fetchedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+    : failed
+      ? "Feed unavailable"
+      : "Connecting to live feeds";
 
   return (
     <VaultShell>
       <PageHeading
         eyebrow="MACRO CONTEXT"
         title="News & calendar"
-        description="A focused watchlist for XAUUSD and the U.S. dollar."
+        description="Live USD headlines and calendar events relevant to gold."
         action={
-          <span className="news-sample-label">
-            <Radio size={13} /> ILLUSTRATIVE WATCHLIST
+          <span className="news-live-label">
+            <Radio size={13} /> {stale || failed ? "CACHED" : "LIVE"}
           </span>
         }
       />
@@ -87,8 +91,8 @@ function News() {
         <div>
           <span className="pulse-label">IMPACT ON GOLD</span>
           <p>
-            Inflation, Fed guidance, the U.S. dollar and real yields are key catalysts. Check the
-            event risk before planning an entry.
+            USD, inflation, Federal Reserve decisions and Treasury yields can affect gold. Review
+            each source and event before acting.
           </p>
         </div>
         <Link to="/scanner" className="text-link">
@@ -100,7 +104,8 @@ function News() {
           <div>
             <h2 id="news-feed-title">USD events &amp; headlines</h2>
             <p className="caption">
-              Sample content for layout preview — not live news or investment advice.
+              {updatedLabel}
+              {stale || failed ? " · Last cached response" : " · Refreshes every five minutes"}
             </p>
           </div>
           <div className="news-filters" role="group" aria-label="Filter by impact">
@@ -117,12 +122,30 @@ function News() {
             ))}
           </div>
         </div>
+        {failed && (
+          <div className="news-retry glass" role="status">
+            <span>
+              {items.length
+                ? "Could not refresh. Showing the latest data received."
+                : "Live headlines are temporarily unavailable."}
+            </span>
+            <button
+              className="text-link"
+              type="button"
+              onClick={() => setRetry((count) => count + 1)}
+            >
+              <RefreshCw size={14} /> Retry
+            </button>
+          </div>
+        )}
         <div className="news-list" aria-live="polite">
           {visibleItems.map((item) => (
-            <article className="glass news-item" key={item.title}>
+            <article className="glass news-item" key={item.id}>
               <div className="news-item-top">
                 <span className="news-category">
-                  <CalendarDays size={13} /> {item.time}
+                  <CalendarDays size={13} />
+                  {item.kind === "calendar" ? "Scheduled" : "Published"} ·{" "}
+                  {new Date(item.timestamp).toLocaleString()}
                 </span>
                 <span className={`impact-badge impact-${item.impact.toLowerCase()}`}>
                   {item.impact} impact
@@ -131,16 +154,39 @@ function News() {
               <div className="news-item-body">
                 <div>
                   <span className="pulse-label">{item.category}</span>
-                  <h3>{item.title}</h3>
-                  <p className="caption">{item.source}</p>
+                  <h3>
+                    <a href={item.sourceUrl} target="_blank" rel="noreferrer">
+                      {item.title}
+                    </a>
+                  </h3>
+                  <a
+                    className="caption news-source-link"
+                    href={item.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {item.source}
+                  </a>
                 </div>
                 <div className="gold-impact-line">
                   <span>IMPACT ON GOLD</span>
-                  <p>{item.gold}</p>
+                  <p>{item.impactOnGold}</p>
                 </div>
               </div>
             </article>
           ))}
+          {!visibleItems.length && !failed && (
+            <div className="glass news-empty">
+              {items.length
+                ? "No items match this impact filter."
+                : fetchedAt
+                  ? "No upcoming USD high- or medium-impact events or matching headlines are available right now."
+                  : "Loading live headlines and calendar events…"}
+            </div>
+          )}
+          {!visibleItems.length && failed && items.length > 0 && (
+            <div className="glass news-empty">No cached items match this impact filter.</div>
+          )}
         </div>
       </section>
     </VaultShell>

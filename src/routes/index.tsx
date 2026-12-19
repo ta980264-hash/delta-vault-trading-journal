@@ -1,6 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Activity, Target, TrendingUp, Gauge, ShieldCheck, Clock3 } from "lucide-react";
+import { ArrowRight, Activity, Target, TrendingUp } from "lucide-react";
 import { VaultShell, PageHeading, TradeList } from "@/components/vault";
+import { ActiveSessionWidget, DailyRiskWidget, FearGreedWidget } from "@/components/live-widgets";
+import { useTrades } from "@/lib/trades";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -20,6 +22,29 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
+  const trades = useTrades();
+  const netProfit = trades.reduce((sum, trade) => sum + trade.pnlUsd, 0);
+  const wins = trades.filter((trade) => trade.outcome === "Win").length;
+  const losses = trades.filter((trade) => trade.outcome === "Loss").length;
+  const closedTrades = wins + losses;
+  const winRate = closedTrades ? `${((wins / closedTrades) * 100).toFixed(1)}` : "—";
+  const rrValues = trades.flatMap((trade) => (trade.riskReward ? [trade.riskReward] : []));
+  const averageRr = rrValues.length
+    ? `1 : ${(rrValues.reduce((sum, value) => sum + value, 0) / rrValues.length).toFixed(1)}`
+    : "—";
+  const ratedTrades = trades.filter(
+    (trade) => trade.setupRating.startsWith("A+") || trade.setupRating.startsWith("A —"),
+  );
+  const planRate = trades.length
+    ? `${Math.round((ratedTrades.length / trades.length) * 100)}`
+    : "—";
+  const formatUsd = (amount: number) =>
+    new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      signDisplay: "always",
+    }).format(amount);
+
   return (
     <VaultShell>
       <PageHeading
@@ -27,69 +52,46 @@ function Index() {
         title="Dashboard"
         description="Your performance, at a glance."
       />
-      <section className="portfolio-summary" aria-label="Portfolio summary">
+      <section className="portfolio-summary" aria-label="Journal performance">
         <div className="portfolio-lead">
-          <span className="stat-top">NET PROFIT</span>
-          <strong className="portfolio-profit">+$1,840.00</strong>
+          <span className="stat-top">REALIZED P&amp;L</span>
+          <strong className="portfolio-profit">{formatUsd(netProfit)}</strong>
           <span className="portfolio-balance">
-            Portfolio balance <b>$12,480.00</b>
+            {trades.length} logged trade{trades.length === 1 ? "" : "s"} · browser journal
           </span>
         </div>
         <div className="portfolio-metrics">
-          <Stat label="WIN RATE" value="66.7" suffix="%" icon={<Target size={16} />} />
-          <Stat label="AVG. R:R" value="1 : 2.8" icon={<TrendingUp size={16} />} />
-          <Stat label="DISCIPLINE" value="92" suffix="/ 100" icon={<Activity size={16} />} />
+          <Stat
+            label="WIN RATE"
+            value={winRate}
+            {...(closedTrades ? { suffix: "%" } : {})}
+            icon={<Target size={16} />}
+          />
+          <Stat label="AVG. R:R" value={averageRr} icon={<TrendingUp size={16} />} />
+          <Stat
+            label="PLAN-RATED SETUPS"
+            value={planRate}
+            {...(trades.length ? { suffix: "%" } : {})}
+            icon={<Activity size={16} />}
+          />
         </div>
       </section>
-      <section className="market-pulse-grid" aria-label="Market conditions">
-        <article className="glass pulse-card">
-          <span className="pulse-icon">
-            <Gauge size={15} />
-          </span>
-          <div>
-            <span className="pulse-label">FEAR &amp; GREED</span>
-            <strong className="numeric">
-              62 <small>· Greed</small>
-            </strong>
-          </div>
-          <span className="pulse-footnote">Illustrative</span>
-        </article>
-        <article className="glass pulse-card">
-          <span className="pulse-icon">
-            <Clock3 size={15} />
-          </span>
-          <div>
-            <span className="pulse-label">ACTIVE SESSION</span>
-            <strong>
-              NY Session <small>· Normal</small>
-            </strong>
-          </div>
-          <span className="pulse-footnote">Illustrative</span>
-        </article>
-        <article className="glass pulse-card">
-          <span className="pulse-icon">
-            <ShieldCheck size={15} />
-          </span>
-          <div>
-            <span className="pulse-label">DAILY RISK GUARD</span>
-            <strong>
-              Daily Loss Cap: <span className="numeric">2.0%</span> remaining
-            </strong>
-          </div>
-          <span className="pulse-footnote">Sample</span>
-        </article>
+      <section className="market-pulse-grid" aria-label="Live market conditions">
+        <FearGreedWidget />
+        <ActiveSessionWidget />
+        <DailyRiskWidget />
       </section>
       <section className="glass recent-card terminal-recent">
         <div className="row">
           <div>
             <h2>Recent trades</h2>
-            <p className="caption">Your latest XAUUSD positions</p>
+            <p className="caption">Latest entries from your journal</p>
           </div>
           <Link to="/journal" className="text-link">
             View journal <ArrowRight size={14} />
           </Link>
         </div>
-        <TradeList />
+        <TradeList limit={3} />
       </section>
     </VaultShell>
   );

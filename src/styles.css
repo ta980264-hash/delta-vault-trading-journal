@@ -265,10 +265,11 @@ h3,
   font-weight: 800;
   letter-spacing: 1.6px;
 }
-.brand img {
-  object-fit: contain;
+.brand-mark {
+  flex: 0 0 auto;
   width: 39px;
   height: 39px;
+  color: var(--foreground);
 }
 .brand-light {
   font-weight: 500;
@@ -1507,7 +1508,7 @@ blockquote {
     font-size: 16px;
     gap: 10px;
   }
-  .brand img {
+  .brand-mark {
     width: 32px;
     height: 32px;
   }
@@ -1914,14 +1915,14 @@ blockquote {
   --muted-foreground: oklch(0.68 0 0);
   --accent: oklch(0.2 0 0);
   --accent-foreground: oklch(1 0 0);
-  --destructive: oklch(0.7 0.15 18);
-  --destructive-foreground: oklch(1 0 0);
+  --destructive: oklch(0.7 0 0);
+  --destructive-foreground: oklch(0 0 0);
   --border: oklch(1 0 0 / 8%);
   --input: oklch(1 0 0 / 12%);
   --ring: oklch(0.8 0 0);
-  --success: oklch(0.78 0.16 150);
-  --success-foreground: oklch(0.1 0 0);
-  --loss: oklch(0.7 0.15 18);
+  --success: oklch(0.86 0 0);
+  --success-foreground: oklch(0.08 0 0);
+  --loss: oklch(0.62 0 0);
   --gold: oklch(0.88 0 0);
   --surface-glow: transparent;
 }
@@ -1932,9 +1933,6 @@ body {
 }
 .vault-app {
   background: #000;
-}
-.brand img {
-  filter: grayscale(1) brightness(0) invert(1);
 }
 .brand small {
   font-family: "Plus Jakarta Sans", sans-serif;
@@ -2425,7 +2423,7 @@ blockquote {
   font-size: 10px;
   line-height: 1.55;
 }
-.news-sample-label {
+.news-live-label {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -2531,4 +2529,88 @@ blockquote {
   .bottom-link-primary svg {
     padding: 9px;
   }
+}
+.pulse-widget-content {
+  flex: 1;
+  min-width: 0;
+}
+.widget-status {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted-foreground);
+  font-size: 9px;
+  line-height: 1.45;
+}
+.live-badge,
+.session-live-badge {
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 7px;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 8px;
+  letter-spacing: 0.06em;
+}
+.live-badge {
+  cursor: pointer;
+}
+.live-badge.stale,
+.session-live-badge.closed {
+  color: var(--muted-foreground);
+}
+.risk-limit-control {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted-foreground);
+  font-size: 8px;
+}
+.risk-limit-control input {
+  width: 45px;
+  min-width: 0;
+  padding: 5px 3px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.news-retry,
+.news-empty,
+.empty-trades,
+.insight-empty {
+  padding: 15px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.news-retry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.news-source-link,
+.news-item h3 a {
+  color: inherit;
+}
+.news-item h3 a:hover,
+.news-source-link:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.news-source-link {
+  display: inline-block;
+}
+.quote-status {
+  display: block;
+  color: var(--foreground);
+  font-size: 11px;
+}
+.form-error {
+  color: var(--foreground);
 }
