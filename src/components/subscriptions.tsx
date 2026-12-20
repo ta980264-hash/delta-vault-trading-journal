@@ -3,11 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Check, Copy, ShieldCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
-import {
-  getSupabaseClient,
-  getSupabaseEmailRedirectUrl,
-  type SubscriptionRow,
-} from "@/lib/supabase";
+import { getSupabaseClient, type SubscriptionRow } from "@/lib/supabase";
 
 const ADMIN_EMAIL = "acagaming75@gmail.com";
 const sessionKey = ["vault-session"] as const;
@@ -102,9 +98,7 @@ export function useVaultAccount() {
 export function AccountPanel({ compact = false }: { compact?: boolean }) {
   const { client, user, loading } = useVaultAccount();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const [step, setStep] = useState<"credentials" | "otp">("credentials");
   const [email, setEmail] = useState("");
-  const [otp, setOtp] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -122,25 +116,35 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
       .trim()
       .toLowerCase();
     const password = String(data.get("password") ?? "");
+    const confirmPassword = String(data.get("confirmPassword") ?? "");
+    if (mode === "signup" && password.length < 8) {
+      setError("Password must be at least 8 characters long.");
+      return;
+    }
+    if (mode === "signup" && password !== confirmPassword) {
+      setError("Passwords do not match. Please enter the same password in both fields.");
+      return;
+    }
     setEmail(nextEmail);
     setBusy(true);
     try {
       if (mode === "signup") {
-        const { error: signUpError } = await client.auth.signUp({
+        const { data: signUpData, error: signUpError } = await client.auth.signUp({
           email: nextEmail,
           password,
-          options: { emailRedirectTo: getSupabaseEmailRedirectUrl() },
         });
         if (signUpError) {
           setError(
-            signUpError.message.toLowerCase().includes("password")
+            signUpError.code === "weak_password"
               ? "Choose a stronger password and try again."
               : "We could not create this account. Check your details and try again.",
           );
+        } else if (signUpData.session) {
+          setNotice("Account created. You are now signed in.");
         } else {
-          setOtp("");
-          setStep("otp");
-          setNotice("Enter the 6-digit email confirmation code to finish creating your account.");
+          setNotice(
+            "Account created, but Supabase email confirmation prevented sign-in. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
+          );
         }
         return;
       }
@@ -153,59 +157,19 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
         signInError.code === "email_not_confirmed" ||
         signInError.message.toLowerCase().includes("email not confirmed")
       ) {
-        const { error: resendError } = await client.auth.resend({
-          type: "signup",
-          email: nextEmail,
-        });
-        if (resendError) throw resendError;
-        setOtp("");
-        setStep("otp");
-        setNotice("We sent a fresh 6-digit confirmation code to your email.");
+        setError(
+          "This email is not confirmed. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
+        );
       } else if (signInError.status === 429) {
         setError("Too many attempts. Wait a moment, then try again.");
       } else {
         setError("Invalid email or password.");
       }
     } catch {
-      setError("We could not complete that request. Check your email and try again shortly.");
+      setError("We could not complete that request. Check your details and try again shortly.");
     } finally {
       setBusy(false);
     }
-  }
-
-  async function verifyCode(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setNotice("");
-    setError("");
-    if (!client) return setError("Account service is temporarily unavailable.");
-    const token = String(new FormData(event.currentTarget).get("otp") ?? "").replace(/\D/g, "");
-    if (!/^\d{6}$/.test(token)) return setError("Enter the 6-digit code from your email.");
-    setBusy(true);
-    try {
-      const { error: verifyError } = await client.auth.verifyOtp({ email, token, type: "email" });
-      if (verifyError) {
-        setError("That code could not be verified. Check it or request a new code.");
-        return;
-      }
-      setOtp("");
-      setStep("credentials");
-      setNotice("Email verified. Your account is ready.");
-    } catch {
-      setError("We could not verify that code. Check your connection and try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function resendCode() {
-    setError("");
-    setNotice("");
-    if (!client) return setError("Account service is temporarily unavailable.");
-    setBusy(true);
-    const { error: resendError } = await client.auth.resend({ type: "signup", email });
-    setBusy(false);
-    if (resendError) setError("We could not send another code yet. Wait a moment and try again.");
-    else setNotice("A new confirmation code has been sent.");
   }
 
   async function signOut() {
@@ -227,7 +191,7 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
           <ShieldCheck size={18} />
         </span>
         <div className="account-panel-copy">
-          <span className="eyebrow">EMAIL VERIFIED · SESSION ACTIVE</span>
+          <span className="eyebrow">ACCOUNT SESSION ACTIVE</span>
           <h2>{user.email}</h2>
           <p>Signed in securely with your email and password.</p>
         </div>
@@ -250,104 +214,61 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
       </span>
       <div className="account-panel-copy">
         <span className="eyebrow">SECURE ACCOUNT ACCESS</span>
-        <h2>
-          {step === "otp"
-            ? "Verify your email"
-            : mode === "signup"
-              ? "Create your account"
-              : "Sign in to DELTA VAULT"}
-        </h2>
+        <h2>{mode === "signup" ? "Create your account" : "Sign in to DELTA VAULT"}</h2>
         <p>
-          {step === "otp"
-            ? "Enter the 6-digit code from your confirmation email."
-            : "Use your email and password. Email confirmation is required before premium access."}
+          {mode === "signup"
+            ? "Create an account with your email and password."
+            : "Sign in with your DELTA VAULT email and password."}
         </p>
       </div>
-      {step === "otp" ? (
-        <>
-          <div className="otp-recipient" aria-label={`Confirmation sent to ${email}`}>
-            <span>Sent to</span>
-            <strong>{email}</strong>
-          </div>
-          <form className="account-form" onSubmit={verifyCode}>
-            <label htmlFor="email-otp">6-digit verification code</label>
+      <form className="account-form" onSubmit={submitCredentials}>
+        <label htmlFor="account-email">Email address</label>
+        <input
+          id="account-email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          required
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+        <label htmlFor="account-password">Password</label>
+        <input
+          id="account-password"
+          name="password"
+          type="password"
+          autoComplete={mode === "signup" ? "new-password" : "current-password"}
+          minLength={8}
+          required
+        />
+        {mode === "signup" && (
+          <>
+            <label htmlFor="account-confirm-password">Confirm password</label>
             <input
-              id="email-otp"
-              name="otp"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              value={otp}
-              onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              id="account-confirm-password"
+              name="confirmPassword"
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
               required
-              aria-describedby="otp-help otp-template-help"
             />
-            <span id="otp-help" className="account-help">
-              Check your email, including the spam folder.
-            </span>
-            <p id="otp-template-help" className="otp-template-help">
-              If the email only contains a confirmation link instead of a 6-digit code, the Supabase
-              &quot;Confirm signup&quot; template must include <code>{"{{ .Token }}"}</code>. For
-              DELTA VAULT sender branding, configure Custom SMTP.
-            </p>
-            <button className="primary-button" type="submit" disabled={busy}>
-              {busy ? "Verifying…" : "Verify email"}
-            </button>
-            <button className="text-button" type="button" onClick={resendCode} disabled={busy}>
-              Resend OTP
-            </button>
-            <button
-              className="text-button"
-              type="button"
-              onClick={() => {
-                setOtp("");
-                setStep("credentials");
-                setError("");
-              }}
-            >
-              Use a different email
-            </button>
-          </form>
-        </>
-      ) : (
-        <form className="account-form" onSubmit={submitCredentials}>
-          <label htmlFor="account-email">Email address</label>
-          <input
-            id="account-email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-          <label htmlFor="account-password">Password</label>
-          <input
-            id="account-password"
-            name="password"
-            type="password"
-            autoComplete={mode === "signup" ? "new-password" : "current-password"}
-            minLength={8}
-            required
-          />
-          <button className="primary-button" type="submit" disabled={busy}>
-            {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Sign in"}
-          </button>
-          <button
-            className="text-button"
-            type="button"
-            onClick={() => {
-              setMode(mode === "signup" ? "signin" : "signup");
-              setError("");
-              setNotice("");
-            }}
-          >
-            {mode === "signup" ? "Already have an account? Sign in" : "New here? Create an account"}
-          </button>
-        </form>
-      )}
+          </>
+        )}
+        <button className="primary-button" type="submit" disabled={busy}>
+          {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Sign in"}
+        </button>
+        <button
+          className="text-button"
+          type="button"
+          onClick={() => {
+            setMode(mode === "signup" ? "signin" : "signup");
+            setError("");
+            setNotice("");
+          }}
+        >
+          {mode === "signup" ? "Already have an account? Sign in" : "New here? Create an account"}
+        </button>
+      </form>
       {notice && (
         <p className="account-message" role="status">
           {notice}
@@ -410,8 +331,7 @@ function PlanCard({
   async function requestPlan() {
     setError("");
     setMessage("");
-    if (!client || !user)
-      return setError("Sign in and verify your email before requesting a pass.");
+    if (!client || !user) return setError("Sign in before requesting a pass.");
     if (!/^\w{5,32}$/.test(adminTelegramHandle))
       return setError("Telegram requests are temporarily unavailable.");
     const popup = window.open("about:blank", "_blank");
@@ -456,8 +376,7 @@ function PlanCard({
   async function copyRequest() {
     setError("");
     setMessage("");
-    if (!client || !user)
-      return setError("Sign in and verify your email before requesting a pass.");
+    if (!client || !user) return setError("Sign in before requesting a pass.");
     setBusy(true);
     const { data: pendingRows, error: pendingError } = await client
       .from("subscriptions")

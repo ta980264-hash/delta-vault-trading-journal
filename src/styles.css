@@ -3839,44 +3839,6 @@ blockquote {
   height: 40px;
   object-fit: contain;
 }
-.auth-callback-page {
-  align-items: center;
-}
-.auth-callback-brand {
-  margin-bottom: 18px;
-}
-.auth-callback-card {
-  width: min(100%, 440px);
-}
-.otp-recipient {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px 8px;
-  width: fit-content;
-  max-width: 100%;
-  margin: 0 0 16px;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  color: var(--muted-foreground);
-  font-size: 12px;
-}
-.otp-recipient strong {
-  color: var(--foreground);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.otp-template-help {
-  color: var(--muted-foreground);
-  font-size: 10px;
-  line-height: 1.65;
-}
-.otp-template-help code {
-  color: var(--foreground);
-  font-family: "JetBrains Mono", monospace;
-  font-size: 10px;
-}
 .account-subscription-panel > p {
   margin: 12px 0 18px;
   color: var(--muted-foreground);

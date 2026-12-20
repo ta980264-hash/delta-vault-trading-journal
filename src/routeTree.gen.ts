@@ -21,7 +21,6 @@ import { Route as ApiFearGreedRouteImport } from './routes/api.fear-greed'
 import { Route as ApiGoldPriceRouteImport } from './routes/api.gold-price'
 import { Route as ApiMarketCandlesRouteImport } from './routes/api.market-candles'
 import { Route as ApiNewsRouteImport } from './routes/api.news'
-import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as ApiAdminActionRouteImport } from './routes/api.admin.action'
 import { Route as ApiAdminRequestsRouteImport } from './routes/api.admin.requests'
 import { Route as ApiAdminSessionRouteImport } from './routes/api.admin.session'
@@ -87,11 +86,6 @@ const ApiNewsRoute = ApiNewsRouteImport.update({
   path: '/api/news',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthCallbackRoute = AuthCallbackRouteImport.update({
-  id: '/auth/callback',
-  path: '/auth/callback',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiAdminActionRoute = ApiAdminActionRouteImport.update({
   id: '/api/admin/action',
   path: '/api/admin/action',
@@ -126,7 +120,6 @@ export interface FileRoutesByFullPath {
   '/api/gold-price': typeof ApiGoldPriceRoute
   '/api/market-candles': typeof ApiMarketCandlesRoute
   '/api/news': typeof ApiNewsRoute
-  '/auth/callback': typeof AuthCallbackRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
   '/api/admin/session': typeof ApiAdminSessionRoute
@@ -145,7 +138,6 @@ export interface FileRoutesByTo {
   '/api/gold-price': typeof ApiGoldPriceRoute
   '/api/market-candles': typeof ApiMarketCandlesRoute
   '/api/news': typeof ApiNewsRoute
-  '/auth/callback': typeof AuthCallbackRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
   '/api/admin/session': typeof ApiAdminSessionRoute
@@ -165,7 +157,6 @@ export interface FileRoutesById {
   '/api/gold-price': typeof ApiGoldPriceRoute
   '/api/market-candles': typeof ApiMarketCandlesRoute
   '/api/news': typeof ApiNewsRoute
-  '/auth/callback': typeof AuthCallbackRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
   '/api/admin/session': typeof ApiAdminSessionRoute
@@ -186,7 +177,6 @@ export interface FileRouteTypes {
     | '/api/gold-price'
     | '/api/market-candles'
     | '/api/news'
-    | '/auth/callback'
     | '/api/admin/action'
     | '/api/admin/requests'
     | '/api/admin/session'
@@ -205,7 +195,6 @@ export interface FileRouteTypes {
     | '/api/gold-price'
     | '/api/market-candles'
     | '/api/news'
-    | '/auth/callback'
     | '/api/admin/action'
     | '/api/admin/requests'
     | '/api/admin/session'
@@ -224,7 +213,6 @@ export interface FileRouteTypes {
     | '/api/gold-price'
     | '/api/market-candles'
     | '/api/news'
-    | '/auth/callback'
     | '/api/admin/action'
     | '/api/admin/requests'
     | '/api/admin/session'
@@ -244,7 +232,6 @@ export interface RootRouteChildren {
   ApiGoldPriceRoute: typeof ApiGoldPriceRoute
   ApiMarketCandlesRoute: typeof ApiMarketCandlesRoute
   ApiNewsRoute: typeof ApiNewsRoute
-  AuthCallbackRoute: typeof AuthCallbackRoute
   ApiAdminActionRoute: typeof ApiAdminActionRoute
   ApiAdminRequestsRoute: typeof ApiAdminRequestsRoute
   ApiAdminSessionRoute: typeof ApiAdminSessionRoute
@@ -337,13 +324,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiNewsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/auth/callback': {
-      id: '/auth/callback'
-      path: '/auth/callback'
-      fullPath: '/auth/callback'
-      preLoaderRoute: typeof AuthCallbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/admin/action': {
       id: '/api/admin/action'
       path: '/api/admin/action'
@@ -388,7 +368,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiGoldPriceRoute: ApiGoldPriceRoute,
   ApiMarketCandlesRoute: ApiMarketCandlesRoute,
   ApiNewsRoute: ApiNewsRoute,
-  AuthCallbackRoute: AuthCallbackRoute,
   ApiAdminActionRoute: ApiAdminActionRoute,
   ApiAdminRequestsRoute: ApiAdminRequestsRoute,
   ApiAdminSessionRoute: ApiAdminSessionRoute,

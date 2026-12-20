@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import type { Json, ScannerSignalRow } from "@/lib/supabase";
-import { getSupabaseClient, getSupabaseEmailRedirectUrl } from "@/lib/supabase";
+import { getSupabaseClient } from "@/lib/supabase";
 import type { ScannerAnalysis, ScannerTimeframe } from "@/lib/scanner-analysis";
 import { getMarketSession } from "@/lib/market-session";
 
@@ -51,6 +51,7 @@ export function ScannerConsole() {
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [authMessage, setAuthMessage] = useState("");
   const [authError, setAuthError] = useState("");
   const [mode, setMode] = useState<ScannerMode>("automated");
@@ -226,33 +227,42 @@ export function ScannerConsole() {
       );
       return;
     }
-    const { data, error } =
-      authMode === "signin"
-        ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
-        : await supabase.auth.signUp({
-            email: email.trim(),
-            password,
-            options: { emailRedirectTo: getSupabaseEmailRedirectUrl() },
-          });
-    if (error) {
-      const messages: Record<string, string> = {
-        invalid_credentials: "Email or password is incorrect.",
-        user_not_found: "Email or password is incorrect.",
-        email_not_confirmed: "Confirm your email before signing in.",
-        weak_password: "Choose a stronger password with at least 8 characters.",
-        email_address_invalid: "Enter a valid email address.",
-        over_email_send_rate_limit:
-          "Too many confirmation emails were requested. Wait before trying again.",
-        over_request_rate_limit: "Too many attempts. Wait a moment before trying again.",
-      };
-      setAuthError(
-        messages[error.code ?? ""] ??
-          "Authentication could not be completed. Check your details and try again.",
-      );
+    if (authMode === "signup" && password.length < 8) {
+      setAuthError("Password must be at least 8 characters long.");
       return;
     }
-    if (authMode === "signup" && !data.session) {
-      setAuthMessage("Check your inbox to confirm your email, then sign in here.");
+    if (authMode === "signup" && password !== confirmPassword) {
+      setAuthError("Passwords do not match. Please enter the same password in both fields.");
+      return;
+    }
+    try {
+      const { data, error } =
+        authMode === "signin"
+          ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
+          : await supabase.auth.signUp({ email: email.trim(), password });
+      if (error) {
+        const messages: Record<string, string> = {
+          invalid_credentials: "Email or password is incorrect.",
+          user_not_found: "Email or password is incorrect.",
+          email_not_confirmed:
+            "This email is not confirmed. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
+          weak_password: "Choose a stronger password with at least 8 characters.",
+          email_address_invalid: "Enter a valid email address.",
+          over_request_rate_limit: "Too many attempts. Wait a moment before trying again.",
+        };
+        setAuthError(
+          messages[error.code ?? ""] ??
+            "Authentication could not be completed. Check your details and try again.",
+        );
+        return;
+      }
+      if (authMode === "signup" && !data.session) {
+        setAuthMessage(
+          "Account created, but Supabase email confirmation prevented sign-in. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
+        );
+      }
+    } catch {
+      setAuthError("Authentication could not be completed. Check your details and try again.");
     }
   }
 
@@ -372,6 +382,20 @@ export function ScannerConsole() {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
+          {authMode === "signup" && (
+            <>
+              <label htmlFor="scanner-confirm-password">Confirm password</label>
+              <input
+                id="scanner-confirm-password"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                required
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+              />
+            </>
+          )}
           {authError && (
             <p className="scanner-inline-error" role="alert">
               {authError}

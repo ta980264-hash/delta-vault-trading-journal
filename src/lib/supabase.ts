@@ -101,10 +101,4 @@ export async function getVaultAccessToken(): Promise<string | null> {
   return data.session?.access_token ?? null;
 }
 
-export function getSupabaseEmailRedirectUrl(): string {
-  return (
-    publicEnv.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ?? `${window.location.origin}/auth/callback`
-  );
-}
-
 export type ScannerSignalRow = SignalRow;
