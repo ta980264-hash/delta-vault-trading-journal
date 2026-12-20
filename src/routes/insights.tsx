@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowUpRight, Brain, Lightbulb, ShieldCheck } from "lucide-react";
 import { VaultShell, PageHeading, PsychologyCard, StreakBadge } from "@/components/vault";
 import { useTrades } from "@/lib/trades";
+import { FeatureGate } from "@/components/subscriptions";
 
 export const Route = createFileRoute("/insights")({
   head: () => ({
@@ -20,6 +21,16 @@ export const Route = createFileRoute("/insights")({
 });
 
 function Insights() {
+  return (
+    <VaultShell>
+      <FeatureGate>
+        <InsightsContent />
+      </FeatureGate>
+    </VaultShell>
+  );
+}
+
+function InsightsContent() {
   const trades = useTrades();
   const emotions = new Map<string, { wins: number; total: number }>();
   for (const trade of trades) {
@@ -40,7 +51,7 @@ function Insights() {
   };
 
   return (
-    <VaultShell>
+    <>
       <PageHeading
         eyebrow="YOUR JOURNAL. YOUR PATTERNS."
         title="Trading insights"
@@ -114,6 +125,6 @@ function Insights() {
           Add a journal entry <ArrowUpRight size={15} />
         </Link>
       </section>
-    </VaultShell>
+    </>
   );
 }

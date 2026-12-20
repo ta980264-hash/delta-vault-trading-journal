@@ -63,6 +63,25 @@ export const Route = createFileRoute("/api/scanner/analyze")({
             { status: 401, headers: { "Cache-Control": "no-store" } },
           );
         }
+        if (!authData.user.email_confirmed_at) {
+          return Response.json(
+            { error: "Verify your email before running a scan." },
+            { status: 403, headers: { "Cache-Control": "no-store" } },
+          );
+        }
+        const { data: activePasses, error: subscriptionError } = await supabase
+          .from("subscriptions")
+          .select("id")
+          .eq("user_id", authData.user.id)
+          .eq("status", "active")
+          .gt("expires_at", new Date().toISOString())
+          .limit(1);
+        if (subscriptionError || !activePasses?.length) {
+          return Response.json(
+            { error: "An active subscription is required to run a scan." },
+            { status: 403, headers: { "Cache-Control": "no-store" } },
+          );
+        }
         const contentLength = Number(request.headers.get("content-length") ?? 0);
         if (contentLength > 10 * 1024 * 1024 + 16_384) {
           return Response.json(

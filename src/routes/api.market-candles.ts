@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { requireActiveSubscriber } from "@/lib/subscription-admin.server";
 import { fetchGoldCandles } from "@/lib/market-data.server";
 import type { ScannerTimeframe } from "@/lib/scanner-analysis";
 
@@ -8,6 +9,8 @@ export const Route = createFileRoute("/api/market-candles")({
   server: {
     handlers: {
       GET: async ({ request }) => {
+        const access = await requireActiveSubscriber(request);
+        if ("response" in access) return access.response;
         const timeframe = new URL(request.url).searchParams.get("timeframe");
         if (!timeframe || !timeframes.has(timeframe as ScannerTimeframe)) {
           return Response.json(
@@ -19,7 +22,7 @@ export const Route = createFileRoute("/api/market-candles")({
           const candles = await fetchGoldCandles(timeframe as ScannerTimeframe);
           return Response.json(
             { candles, source: "Yahoo Finance GC=F · COMEX gold futures proxy" },
-            { headers: { "Cache-Control": "public, max-age=30, stale-while-revalidate=30" } },
+            { headers: { "Cache-Control": "private, no-store" } },
           );
         } catch {
           return Response.json(

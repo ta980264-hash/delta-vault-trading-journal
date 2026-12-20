@@ -1,14 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { requireActiveSubscriber } from "@/lib/subscription-admin.server";
 
 let cachedQuote: { expiresAt: number; data: { price: number; updatedAt: string } } | undefined;
 
 export const Route = createFileRoute("/api/gold-price")({
   server: {
     handlers: {
-      GET: async () => {
+      GET: async ({ request }) => {
+        const access = await requireActiveSubscriber(request);
+        if ("response" in access) return access.response;
         if (cachedQuote && cachedQuote.expiresAt > Date.now()) {
           return Response.json(cachedQuote.data, {
-            headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" },
+            headers: { "Cache-Control": "private, no-store" },
           });
         }
         try {
@@ -30,13 +33,13 @@ export const Route = createFileRoute("/api/gold-price")({
             data: { price: quote.price, updatedAt: quote.updatedAt },
           };
           return Response.json(cachedQuote.data, {
-            headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" },
+            headers: { "Cache-Control": "private, no-store" },
           });
         } catch {
           if (cachedQuote)
             return Response.json(
               { ...cachedQuote.data, stale: true },
-              { headers: { "Cache-Control": "public, s-maxage=15" } },
+              { headers: { "Cache-Control": "private, no-store" } },
             );
           return Response.json(
             { error: "Live gold quote is temporarily unavailable." },

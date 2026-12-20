@@ -2,6 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { CalendarDays, ChevronRight, Newspaper, Radio, RefreshCw, TrendingUp } from "lucide-react";
 import { VaultShell, PageHeading } from "@/components/vault";
+import { FeatureGate } from "@/components/subscriptions";
+import { getVaultAccessToken } from "@/lib/supabase";
 
 export const Route = createFileRoute("/news")({
   head: () => ({
@@ -34,6 +36,16 @@ type NewsItem = {
 type NewsResponse = { items: NewsItem[]; fetchedAt: string; stale?: boolean };
 
 function News() {
+  return (
+    <VaultShell>
+      <FeatureGate>
+        <NewsContent />
+      </FeatureGate>
+    </VaultShell>
+  );
+}
+
+function NewsContent() {
   const [filter, setFilter] = useState<"All" | Impact>("All");
   const [items, setItems] = useState<NewsItem[]>([]);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
@@ -45,7 +57,12 @@ function News() {
     let active = true;
     const refresh = async () => {
       try {
-        const response = await fetch("/api/news", { cache: "no-store" });
+        const token = await getVaultAccessToken();
+        if (!token) throw new Error("Sign in to load premium market news.");
+        const response = await fetch("/api/news", {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${token}` },
+        });
         if (!response.ok) throw new Error("News feed unavailable");
         const result = (await response.json()) as NewsResponse;
         if (!active) return;
@@ -73,7 +90,7 @@ function News() {
       : "Connecting to live feeds";
 
   return (
-    <VaultShell>
+    <>
       <PageHeading
         eyebrow="MACRO CONTEXT"
         title="News & calendar"
@@ -189,6 +206,6 @@ function News() {
           )}
         </div>
       </section>
-    </VaultShell>
+    </>
   );
 }
