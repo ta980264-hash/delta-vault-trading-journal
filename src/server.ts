@@ -2,6 +2,43 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import {
+  ADMIN_SESSION_COOKIE,
+  verifySubscriptionAdminToken,
+} from "./lib/subscription-admin.server";
+
+function readCookie(request: Request, name: string): string | undefined {
+  const prefix = `${name}=`;
+  const cookie = request.headers
+    .get("cookie")
+    ?.split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(prefix));
+  if (!cookie) return undefined;
+  try {
+    return decodeURIComponent(cookie.slice(prefix.length));
+  } catch {
+    return undefined;
+  }
+}
+
+async function guardAdminRequest(request: Request): Promise<Response | null> {
+  const pathname =
+    decodeURIComponent(new URL(request.url).pathname).replace(/\/+$/, "").toLowerCase() || "/";
+  const isAdminPage = pathname === "/admin";
+  const isSessionSyncRoute =
+    pathname === "/api/admin/session" && ["POST", "DELETE"].includes(request.method);
+  const isAdminApi =
+    (pathname === "/api/admin" || pathname.startsWith("/api/admin/")) && !isSessionSyncRoute;
+  if (!isAdminPage && !isAdminApi) return null;
+
+  const bearer = isAdminApi
+    ? request.headers.get("authorization")?.match(/^Bearer\s+([^\s]+)$/i)?.[1]
+    : undefined;
+  const token = bearer ?? readCookie(request, ADMIN_SESSION_COOKIE);
+  const authorization = await verifySubscriptionAdminToken(token);
+  return "response" in authorization ? authorization.response : null;
+}
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -50,6 +87,8 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      const forbidden = await guardAdminRequest(request);
+      if (forbidden) return forbidden;
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return await normalizeCatastrophicSsrResponse(response);

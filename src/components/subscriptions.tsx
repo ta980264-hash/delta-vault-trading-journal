@@ -11,6 +11,7 @@ import {
 
 const ADMIN_EMAIL = "acagaming75@gmail.com";
 const sessionKey = ["vault-session"] as const;
+const syncedAdminTokens = new WeakMap<object, string | null>();
 
 const adminTelegramHandle = (
   (
@@ -41,6 +42,20 @@ export function useVaultAccount() {
       if (session?.user.id) {
         void queryClient.invalidateQueries({ queryKey: ["vault-subscription", session.user.id] });
       }
+      const token = session?.access_token ?? null;
+      if (syncedAdminTokens.get(client) === token) return;
+      syncedAdminTokens.set(client, token);
+      window.setTimeout(() => {
+        const headers = new Headers();
+        if (token) headers.set("Authorization", `Bearer ${token}`);
+        void fetch("/api/admin/session", {
+          method: token ? "POST" : "DELETE",
+          headers,
+          cache: "no-store",
+        }).catch(() => {
+          if (syncedAdminTokens.get(client) === token) syncedAdminTokens.delete(client);
+        });
+      }, 0);
     });
     return () => data.subscription.unsubscribe();
   }, [client, queryClient]);
@@ -89,6 +104,7 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [step, setStep] = useState<"credentials" | "otp">("credentials");
   const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -122,6 +138,7 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
               : "We could not create this account. Check your details and try again.",
           );
         } else {
+          setOtp("");
           setStep("otp");
           setNotice("Enter the 6-digit email confirmation code to finish creating your account.");
         }
@@ -141,6 +158,7 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
           email: nextEmail,
         });
         if (resendError) throw resendError;
+        setOtp("");
         setStep("otp");
         setNotice("We sent a fresh 6-digit confirmation code to your email.");
       } else if (signInError.status === 429) {
@@ -169,6 +187,7 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
         setError("That code could not be verified. Check it or request a new code.");
         return;
       }
+      setOtp("");
       setStep("credentials");
       setNotice("Email verified. Your account is ready.");
     } catch {
@@ -208,9 +227,9 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
           <ShieldCheck size={18} />
         </span>
         <div className="account-panel-copy">
-          <span className="eyebrow">ACCOUNT VERIFIED</span>
+          <span className="eyebrow">EMAIL VERIFIED · SESSION ACTIVE</span>
           <h2>{user.email}</h2>
-          <p>Your account is signed in with email and password.</p>
+          <p>Signed in securely with your email and password.</p>
         </div>
         <button type="button" className="secondary-button" onClick={signOut}>
           Sign out
@@ -240,44 +259,58 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
         </h2>
         <p>
           {step === "otp"
-            ? `Enter the 6-digit code sent to ${email}.`
+            ? "Enter the 6-digit code from your confirmation email."
             : "Use your email and password. Email confirmation is required before premium access."}
         </p>
       </div>
       {step === "otp" ? (
-        <form className="account-form" onSubmit={verifyCode}>
-          <label htmlFor="email-otp">6-digit verification code</label>
-          <input
-            id="email-otp"
-            name="otp"
-            type="text"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9]{6}"
-            maxLength={6}
-            required
-            aria-describedby="otp-help"
-          />
-          <span id="otp-help" className="account-help">
-            Check your email, including the spam folder.
-          </span>
-          <button className="primary-button" type="submit" disabled={busy}>
-            {busy ? "Verifying…" : "Verify email"}
-          </button>
-          <button className="text-button" type="button" onClick={resendCode} disabled={busy}>
-            Resend OTP
-          </button>
-          <button
-            className="text-button"
-            type="button"
-            onClick={() => {
-              setStep("credentials");
-              setError("");
-            }}
-          >
-            Use a different email
-          </button>
-        </form>
+        <>
+          <div className="otp-recipient" aria-label={`Confirmation sent to ${email}`}>
+            <span>Sent to</span>
+            <strong>{email}</strong>
+          </div>
+          <form className="account-form" onSubmit={verifyCode}>
+            <label htmlFor="email-otp">6-digit verification code</label>
+            <input
+              id="email-otp"
+              name="otp"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              value={otp}
+              onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              required
+              aria-describedby="otp-help otp-template-help"
+            />
+            <span id="otp-help" className="account-help">
+              Check your email, including the spam folder.
+            </span>
+            <p id="otp-template-help" className="otp-template-help">
+              If the email only contains a confirmation link instead of a 6-digit code, the Supabase
+              &quot;Confirm signup&quot; template must include <code>{"{{ .Token }}"}</code>. For
+              DELTA VAULT sender branding, configure Custom SMTP.
+            </p>
+            <button className="primary-button" type="submit" disabled={busy}>
+              {busy ? "Verifying…" : "Verify email"}
+            </button>
+            <button className="text-button" type="button" onClick={resendCode} disabled={busy}>
+              Resend OTP
+            </button>
+            <button
+              className="text-button"
+              type="button"
+              onClick={() => {
+                setOtp("");
+                setStep("credentials");
+                setError("");
+              }}
+            >
+              Use a different email
+            </button>
+          </form>
+        </>
       ) : (
         <form className="account-form" onSubmit={submitCredentials}>
           <label htmlFor="account-email">Email address</label>
@@ -336,18 +369,21 @@ function SubscriptionStatus({
   row: SubscriptionRow | null;
   active: SubscriptionRow | null;
 }) {
+  const planLabel = (plan: SubscriptionRow["plan"]) =>
+    plan === "weekly" ? "Weekly $4.99" : "Monthly $14.99";
   if (active) {
     return (
       <span className="subscription-status active">
-        Active · expires {new Date(active.expires_at!).toLocaleDateString("en-CA")}
+        {planLabel(active.plan)} · Active until{" "}
+        {new Date(active.expires_at!).toLocaleDateString("en-CA")}
       </span>
     );
   }
   if (row?.status === "pending")
-    return <span className="subscription-status pending">Pending Approval</span>;
+    return <span className="subscription-status pending">Pending · {planLabel(row.plan)}</span>;
   if (row?.status === "active" || row?.status === "expired")
-    return <span className="subscription-status expired">Expired</span>;
-  return <span className="subscription-status">No active pass</span>;
+    return <span className="subscription-status expired">Free · Previous pass expired</span>;
+  return <span className="subscription-status">Free</span>;
 }
 
 function PlanCard({
@@ -483,7 +519,7 @@ function PlanCard({
           <Check size={15} /> Market news
         </li>
         <li>
-          <Check size={15} /> AI insights
+          <Check size={15} /> 7-day mentor psychology review
         </li>
       </ul>
       {user ? (
@@ -626,7 +662,8 @@ export function AccountStatusCard() {
   if (!user || subscriptionLoading) return null;
   return (
     <div className="account-status-card">
-      <span>{user.email}</span>
+      <span>Profile · {user.email}</span>
+      <span className="caption">Email verified · Signed-in session active</span>
       <SubscriptionStatus row={latestSubscription} active={activeSubscription} />
       <Link to="/account" className="text-link">
         Manage account <ArrowRight size={14} />

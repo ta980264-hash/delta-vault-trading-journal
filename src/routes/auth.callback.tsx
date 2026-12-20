@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { LoaderCircle, ShieldCheck } from "lucide-react";
+import { VaultBrand } from "@/components/vault";
 import { getSupabaseClient } from "@/lib/supabase";
 
 export const Route = createFileRoute("/auth/callback")({
@@ -51,6 +52,7 @@ function AuthCallback() {
 
   return (
     <main className="auth-callback-page">
+      <VaultBrand className="auth-callback-brand" />
       <section className="glass auth-callback-card" role="status" aria-live="polite">
         <div className="scanner-auth-mark">
           <ShieldCheck size={19} />

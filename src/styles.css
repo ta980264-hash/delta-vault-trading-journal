@@ -330,9 +330,9 @@ h3,
 .focus-bottom i {
   height: 5px;
   width: 5px;
-  background: var(--success);
+  background: var(--muted-foreground);
   border-radius: 50%;
-  box-shadow: 0 0 8px color-mix(in oklch, var(--success) 30%, transparent);
+  box-shadow: none;
 }
 .icon-button {
   display: flex;
@@ -598,7 +598,7 @@ h1 {
   gap: 3px;
   align-items: center;
   font-size: 9px;
-  color: var(--success);
+  color: var(--foreground);
 }
 .stat-bottom small {
   display: block;
@@ -648,7 +648,7 @@ h1 {
   gap: 6px;
   font-size: 7px;
   letter-spacing: 0.8px;
-  color: var(--success);
+  color: var(--muted-foreground);
 }
 .market-price-row {
   display: flex;
@@ -693,7 +693,7 @@ h1 {
   align-items: center;
   gap: 3px;
   font-size: 11px;
-  color: var(--success);
+  color: var(--foreground);
 }
 .market-change small {
   font-size: 8px;
@@ -761,7 +761,7 @@ h1 {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--success);
+  background: var(--muted-foreground);
 }
 .muted {
   color: var(--muted-foreground);
@@ -940,9 +940,9 @@ h2 {
   border-color: color-mix(in oklch, var(--success) 12%, transparent);
 }
 .sell {
-  color: var(--primary);
-  background: color-mix(in oklch, var(--primary) 7%, transparent);
-  border-color: color-mix(in oklch, var(--primary) 12%, transparent);
+  color: var(--loss);
+  background: color-mix(in oklch, var(--loss) 7%, transparent);
+  border-color: color-mix(in oklch, var(--loss) 12%, transparent);
 }
 .trade-info {
   flex: 1;
@@ -1223,7 +1223,7 @@ blockquote {
   font-size: 10px;
   line-height: 1.7;
   margin-top: 13px;
-  color: var(--success);
+  color: var(--foreground);
 }
 .calendar-card {
   padding: 24px;
@@ -1399,7 +1399,7 @@ blockquote {
 .bar-track i {
   display: block;
   height: 100%;
-  background: var(--success);
+  background: var(--foreground);
   border-radius: 4px;
 }
 .bar-track.crimson i {
@@ -1920,9 +1920,9 @@ blockquote {
   --border: oklch(1 0 0 / 8%);
   --input: oklch(1 0 0 / 12%);
   --ring: oklch(0.8 0 0);
-  --success: oklch(0.78 0.16 145);
+  --success: oklch(0.72 0.09 145);
   --success-foreground: oklch(0.08 0 0);
-  --loss: oklch(0.71 0.17 16);
+  --loss: oklch(0.67 0.12 16);
   --gold: oklch(0.88 0 0);
   --surface-glow: transparent;
 }
@@ -2050,7 +2050,7 @@ blockquote {
   letter-spacing: 0.1em;
 }
 .portfolio-profit {
-  color: var(--success);
+  color: var(--foreground);
   font-size: 32px;
   font-weight: 600;
   letter-spacing: -0.06em;
@@ -2870,12 +2870,9 @@ blockquote {
 .scanner-inline-error,
 .scanner-inline-success {
   margin-top: 8px;
-  color: var(--loss);
+  color: var(--muted-foreground);
   font-size: 10px;
   line-height: 1.5;
-}
-.scanner-inline-success {
-  color: var(--success);
 }
 .scanner-result-card {
   border-color: color-mix(in oklch, var(--foreground) 18%, var(--border));
@@ -2966,18 +2963,16 @@ blockquote {
   color: var(--muted-foreground);
   font-size: 9px;
 }
-.scanner-check-grid .passed {
-  color: var(--success);
-}
+.scanner-check-grid .passed,
 .scanner-check-grid .failed {
-  color: var(--loss);
+  color: var(--muted-foreground);
 }
 .scanner-blocking-reasons {
   display: grid;
   gap: 5px;
   margin: 8px 0 0;
   padding-left: 16px;
-  color: var(--loss);
+  color: var(--muted-foreground);
   font-size: 9px;
   line-height: 1.5;
 }
@@ -2999,9 +2994,9 @@ blockquote {
   align-items: flex-start;
   gap: 8px;
   padding: 10px;
-  border: 1px solid color-mix(in oklch, var(--loss) 30%, var(--border));
+  border: 1px solid var(--border);
   border-radius: 5px;
-  color: var(--loss);
+  color: var(--muted-foreground);
   font-size: 10px;
   line-height: 1.5;
 }
@@ -3531,7 +3526,7 @@ blockquote {
   margin: 0;
 }
 .account-message.error {
-  color: var(--loss);
+  color: var(--muted-foreground);
 }
 .account-panel .primary-button,
 .account-panel .secondary-button,
@@ -3835,5 +3830,147 @@ blockquote {
   }
   .admin-top-link {
     font-size: 10px;
+  }
+}
+.brand-mark {
+  display: block;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+.auth-callback-page {
+  align-items: center;
+}
+.auth-callback-brand {
+  margin-bottom: 18px;
+}
+.auth-callback-card {
+  width: min(100%, 440px);
+}
+.otp-recipient {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.otp-recipient strong {
+  color: var(--foreground);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.otp-template-help {
+  color: var(--muted-foreground);
+  font-size: 10px;
+  line-height: 1.65;
+}
+.otp-template-help code {
+  color: var(--foreground);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+}
+.account-subscription-panel > p {
+  margin: 12px 0 18px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.7;
+}
+.account-subscription-panel .account-status-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 16px;
+}
+.account-subscription-panel .admin-panel-link {
+  width: 100%;
+  margin-top: 16px;
+}
+.mentor-review {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  padding: 22px;
+  margin-bottom: 22px;
+}
+.mentor-review h2 {
+  font-size: 18px;
+  line-height: 1.45;
+}
+.mentor-review > p {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.mentor-review-locked {
+  border-style: dashed;
+}
+.mentor-review-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mentor-review-preview span {
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+.mentor-review .mentor-review-pricing {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.mentor-review-progress {
+  color: var(--foreground) !important;
+  font-weight: 600;
+}
+.mentor-review-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.mentor-review-grid article {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.mentor-review-grid article strong {
+  font-size: 14px;
+}
+.mentor-review-grid article p,
+.mentor-next-step p {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.65;
+}
+.mentor-next-step {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 14px;
+  border-left: 2px solid var(--foreground);
+  background: color-mix(in oklch, var(--foreground) 3%, transparent);
+}
+@media (max-width: 700px) {
+  .brand-mark {
+    flex-basis: 34px;
+    width: 34px;
+    height: 34px;
+  }
+  .mentor-review-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

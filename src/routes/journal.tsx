@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { z } from "zod";
 import { BookOpen, CalendarDays, ChevronLeft, ChevronRight, Plus, ShieldCheck } from "lucide-react";
 import { VaultShell, PageHeading, ResultPills, TradeList } from "@/components/vault";
+import { MentorReview } from "@/components/mentor-review";
 import { localDateKey, parseRiskReward, saveTrade, useTrades, type TradeEntry } from "@/lib/trades";
 
 export const Route = createFileRoute("/journal")({
@@ -150,6 +151,7 @@ function Journal() {
         </div>
         <ResultPills />
       </div>
+      <MentorReview />
       <div className="two-column">
         <div>
           <section className="glass calendar-card">

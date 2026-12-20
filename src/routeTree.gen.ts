@@ -24,6 +24,7 @@ import { Route as ApiNewsRouteImport } from './routes/api.news'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as ApiAdminActionRouteImport } from './routes/api.admin.action'
 import { Route as ApiAdminRequestsRouteImport } from './routes/api.admin.requests'
+import { Route as ApiAdminSessionRouteImport } from './routes/api.admin.session'
 import { Route as ApiScannerAnalyzeRouteImport } from './routes/api.scanner.analyze'
 
 const IndexRoute = IndexRouteImport.update({
@@ -101,6 +102,11 @@ const ApiAdminRequestsRoute = ApiAdminRequestsRouteImport.update({
   path: '/api/admin/requests',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminSessionRoute = ApiAdminSessionRouteImport.update({
+  id: '/api/admin/session',
+  path: '/api/admin/session',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiScannerAnalyzeRoute = ApiScannerAnalyzeRouteImport.update({
   id: '/api/scanner/analyze',
   path: '/api/scanner/analyze',
@@ -123,6 +129,7 @@ export interface FileRoutesByFullPath {
   '/auth/callback': typeof AuthCallbackRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
+  '/api/admin/session': typeof ApiAdminSessionRoute
   '/api/scanner/analyze': typeof ApiScannerAnalyzeRoute
 }
 export interface FileRoutesByTo {
@@ -141,6 +148,7 @@ export interface FileRoutesByTo {
   '/auth/callback': typeof AuthCallbackRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
+  '/api/admin/session': typeof ApiAdminSessionRoute
   '/api/scanner/analyze': typeof ApiScannerAnalyzeRoute
 }
 export interface FileRoutesById {
@@ -160,6 +168,7 @@ export interface FileRoutesById {
   '/auth/callback': typeof AuthCallbackRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
+  '/api/admin/session': typeof ApiAdminSessionRoute
   '/api/scanner/analyze': typeof ApiScannerAnalyzeRoute
 }
 export interface FileRouteTypes {
@@ -180,6 +189,7 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/api/admin/action'
     | '/api/admin/requests'
+    | '/api/admin/session'
     | '/api/scanner/analyze'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -198,6 +208,7 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/api/admin/action'
     | '/api/admin/requests'
+    | '/api/admin/session'
     | '/api/scanner/analyze'
   id:
     | '__root__'
@@ -216,6 +227,7 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/api/admin/action'
     | '/api/admin/requests'
+    | '/api/admin/session'
     | '/api/scanner/analyze'
   fileRoutesById: FileRoutesById
 }
@@ -235,6 +247,7 @@ export interface RootRouteChildren {
   AuthCallbackRoute: typeof AuthCallbackRoute
   ApiAdminActionRoute: typeof ApiAdminActionRoute
   ApiAdminRequestsRoute: typeof ApiAdminRequestsRoute
+  ApiAdminSessionRoute: typeof ApiAdminSessionRoute
   ApiScannerAnalyzeRoute: typeof ApiScannerAnalyzeRoute
 }
 
@@ -345,6 +358,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminRequestsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/session': {
+      id: '/api/admin/session'
+      path: '/api/admin/session'
+      fullPath: '/api/admin/session'
+      preLoaderRoute: typeof ApiAdminSessionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/scanner/analyze': {
       id: '/api/scanner/analyze'
       path: '/api/scanner/analyze'
@@ -371,6 +391,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthCallbackRoute: AuthCallbackRoute,
   ApiAdminActionRoute: ApiAdminActionRoute,
   ApiAdminRequestsRoute: ApiAdminRequestsRoute,
+  ApiAdminSessionRoute: ApiAdminSessionRoute,
   ApiScannerAnalyzeRoute: ApiScannerAnalyzeRoute,
 }
 export const routeTree = rootRouteImport
