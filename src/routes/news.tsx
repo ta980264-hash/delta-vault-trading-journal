@@ -95,7 +95,7 @@ function News() {
             each source and event before acting.
           </p>
         </div>
-        <Link to="/scanner" className="text-link">
+        <Link to="/scanner" search={{ timeframe: "15M" }} className="text-link">
           Open scanner <ChevronRight size={14} />
         </Link>
       </section>

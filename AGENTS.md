@@ -32,5 +32,5 @@ use the editor.
 ## DELTA VAULT architecture
 - Keep each primary bottom-navigation destination in a separate TanStack route so navigation remains shareable.
 - Shared presentation lives in src/components/vault.tsx; use semantic theme tokens in src/styles.css for consistent dark surfaces.
-- This design preview uses explicitly labeled sample trading and psychology data, with no implied live feed, AI analysis or persisted trade records.
-- Chart screenshot previews remain on the visitor's device and are not sent to an external service.
+- The scanner uses authenticated live market/news inputs and stores user-owned signals in Supabase. Keep price feeds, volume-derived CVD and risk gates clearly labeled as approximations; never imply exchange-level order flow, guaranteed results, or order execution.
+- Screenshot mode sends the selected image to the authenticated scanner endpoint for that request. When no configured vision provider is available, disclose that the deterministic fallback evaluates fresh OHLCV candles and user-entered levels rather than visually interpreting pixels.

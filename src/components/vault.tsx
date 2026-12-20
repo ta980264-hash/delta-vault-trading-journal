@@ -1,5 +1,8 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { createChart, CandlestickSeries, ColorType, CrosshairMode } from "lightweight-charts";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { MarketCandle, ScannerTimeframe } from "@/lib/scanner-analysis";
 import { localDateKey, useTrades, type TradeEntry } from "@/lib/trades";
 import {
   ArrowDownLeft,
@@ -277,47 +280,98 @@ export function MarketChart({
   compact?: boolean;
   period?: string;
 }) {
-  const interval = period === "15M" ? "15" : period === "4H" ? "240" : period === "1D" ? "D" : "60";
-  const params = new URLSearchParams({
-    symbol: "OANDA:XAUUSD",
-    interval,
-    theme: "dark",
-    style: "1",
-    locale: "en",
-    toolbar_bg: "#09090b",
-    enable_publishing: "false",
-    hide_top_toolbar: "true",
-    hide_legend: "true",
-    save_image: "false",
-    backgroundColor: "#09090b",
-    gridColor: "rgba(255,255,255,0.06)",
-    hide_side_toolbar: "true",
-    allow_symbol_change: "false",
-    overrides: JSON.stringify({
-      "mainSeriesProperties.candleStyle.upColor": "#ffffff",
-      "mainSeriesProperties.candleStyle.downColor": "#71717a",
-      "mainSeriesProperties.candleStyle.borderUpColor": "#ffffff",
-      "mainSeriesProperties.candleStyle.borderDownColor": "#71717a",
-      "mainSeriesProperties.candleStyle.wickUpColor": "#a1a1aa",
-      "mainSeriesProperties.candleStyle.wickDownColor": "#71717a",
-      "paneProperties.background": "#09090b",
-      "paneProperties.backgroundType": "solid",
-      "volume.volume.color.0": "#71717a",
-      "volume.volume.color.1": "#a1a1aa",
-    }),
+  const containerRef = useRef<HTMLDivElement>(null);
+  const timeframe = period as ScannerTimeframe;
+  const marketData = useQuery({
+    queryKey: ["market-chart-candles", timeframe],
+    queryFn: async () => {
+      const response = await fetch(`/api/market-candles?timeframe=${timeframe}`);
+      const payload = (await response.json()) as
+        { candles: MarketCandle[]; source: string } | { error: string };
+      if (!response.ok || "error" in payload) {
+        throw new Error("Gold candles are temporarily unavailable.");
+      }
+      return payload;
+    },
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    retry: 1,
   });
+
+  useEffect(() => {
+    const container = containerRef.current;
+    const candles = marketData.data?.candles;
+    if (!container || !candles?.length) return;
+
+    const tokens = getComputedStyle(container);
+    const colorContext = document.createElement("canvas").getContext("2d", {
+      willReadFrequently: true,
+    });
+    const color = (name: string, fallback: string) => {
+      const token = tokens.getPropertyValue(name).trim();
+      if (!colorContext || !token || !CSS.supports("color", token)) return fallback;
+      colorContext.clearRect(0, 0, 1, 1);
+      colorContext.fillStyle = token;
+      colorContext.fillRect(0, 0, 1, 1);
+      const [red, green, blue, alpha] = colorContext.getImageData(0, 0, 1, 1).data;
+      return `rgba(${red}, ${green}, ${blue}, ${Number(((alpha ?? 255) / 255).toFixed(3))})`;
+    };
+    const foreground = color("--foreground", "rgb(244,244,245)");
+    const muted = color("--muted-foreground", "rgb(113,113,122)");
+    const border = color("--border", "rgba(255,255,255,0.08)");
+    const chart = createChart(container, {
+      autoSize: true,
+      height: compact ? 200 : 300,
+      layout: {
+        background: { type: ColorType.Solid, color: color("--background", "#09090b") },
+        textColor: muted,
+        fontFamily: '"JetBrains Mono", monospace',
+        fontSize: 10,
+      },
+      grid: {
+        vertLines: { color: border },
+        horzLines: { color: border },
+      },
+      rightPriceScale: { borderColor: border, scaleMargins: { top: 0.12, bottom: 0.08 } },
+      timeScale: { borderColor: border, timeVisible: true, secondsVisible: false },
+      crosshair: { mode: CrosshairMode.Normal },
+      handleScroll: true,
+      handleScale: true,
+    });
+    const series = chart.addSeries(CandlestickSeries, {
+      upColor: foreground,
+      downColor: muted,
+      borderUpColor: foreground,
+      borderDownColor: muted,
+      wickUpColor: foreground,
+      wickDownColor: muted,
+    });
+    series.setData(
+      candles.map(({ time, open, high, low, close }) => ({
+        time: time as import("lightweight-charts").UTCTimestamp,
+        open,
+        high,
+        low,
+        close,
+      })),
+    );
+    chart.timeScale().fitContent();
+    return () => chart.remove();
+  }, [compact, marketData.data]);
+
   return (
     <div
       className={
-        compact ? "market-chart compact tradingview-chart" : "market-chart tradingview-chart"
+        compact ? "market-chart compact lightweight-chart" : "market-chart lightweight-chart"
       }
+      role="img"
+      aria-label={`Gold futures proxy candlestick chart, ${period} timeframe`}
     >
-      <iframe
-        title={`Live OANDA XAUUSD ${period} chart powered by TradingView`}
-        src={`https://www.tradingview.com/widgetembed/?${params.toString()}`}
-        loading="lazy"
-        allowFullScreen
-      />
+      {marketData.isPending && <p className="chart-status">Loading gold candles…</p>}
+      {marketData.isError && (
+        <p className="chart-status">Gold candles are temporarily unavailable.</p>
+      )}
+      <div ref={containerRef} className="lightweight-chart-canvas" />
     </div>
   );
 }

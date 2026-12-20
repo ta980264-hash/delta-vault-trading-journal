@@ -16,7 +16,10 @@ import { Route as NewsRouteImport } from './routes/news'
 import { Route as ScannerRouteImport } from './routes/scanner'
 import { Route as ApiFearGreedRouteImport } from './routes/api.fear-greed'
 import { Route as ApiGoldPriceRouteImport } from './routes/api.gold-price'
+import { Route as ApiMarketCandlesRouteImport } from './routes/api.market-candles'
 import { Route as ApiNewsRouteImport } from './routes/api.news'
+import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
+import { Route as ApiScannerAnalyzeRouteImport } from './routes/api.scanner.analyze'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -53,9 +56,24 @@ const ApiGoldPriceRoute = ApiGoldPriceRouteImport.update({
   path: '/api/gold-price',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMarketCandlesRoute = ApiMarketCandlesRouteImport.update({
+  id: '/api/market-candles',
+  path: '/api/market-candles',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiNewsRoute = ApiNewsRouteImport.update({
   id: '/api/news',
   path: '/api/news',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiScannerAnalyzeRoute = ApiScannerAnalyzeRouteImport.update({
+  id: '/api/scanner/analyze',
+  path: '/api/scanner/analyze',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -67,7 +85,10 @@ export interface FileRoutesByFullPath {
   '/scanner': typeof ScannerRoute
   '/api/fear-greed': typeof ApiFearGreedRoute
   '/api/gold-price': typeof ApiGoldPriceRoute
+  '/api/market-candles': typeof ApiMarketCandlesRoute
   '/api/news': typeof ApiNewsRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/api/scanner/analyze': typeof ApiScannerAnalyzeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -77,7 +98,10 @@ export interface FileRoutesByTo {
   '/scanner': typeof ScannerRoute
   '/api/fear-greed': typeof ApiFearGreedRoute
   '/api/gold-price': typeof ApiGoldPriceRoute
+  '/api/market-candles': typeof ApiMarketCandlesRoute
   '/api/news': typeof ApiNewsRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/api/scanner/analyze': typeof ApiScannerAnalyzeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -88,7 +112,10 @@ export interface FileRoutesById {
   '/scanner': typeof ScannerRoute
   '/api/fear-greed': typeof ApiFearGreedRoute
   '/api/gold-price': typeof ApiGoldPriceRoute
+  '/api/market-candles': typeof ApiMarketCandlesRoute
   '/api/news': typeof ApiNewsRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/api/scanner/analyze': typeof ApiScannerAnalyzeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -100,7 +127,10 @@ export interface FileRouteTypes {
     | '/scanner'
     | '/api/fear-greed'
     | '/api/gold-price'
+    | '/api/market-candles'
     | '/api/news'
+    | '/auth/callback'
+    | '/api/scanner/analyze'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -110,7 +140,10 @@ export interface FileRouteTypes {
     | '/scanner'
     | '/api/fear-greed'
     | '/api/gold-price'
+    | '/api/market-candles'
     | '/api/news'
+    | '/auth/callback'
+    | '/api/scanner/analyze'
   id:
     | '__root__'
     | '/'
@@ -120,7 +153,10 @@ export interface FileRouteTypes {
     | '/scanner'
     | '/api/fear-greed'
     | '/api/gold-price'
+    | '/api/market-candles'
     | '/api/news'
+    | '/auth/callback'
+    | '/api/scanner/analyze'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -131,7 +167,10 @@ export interface RootRouteChildren {
   ScannerRoute: typeof ScannerRoute
   ApiFearGreedRoute: typeof ApiFearGreedRoute
   ApiGoldPriceRoute: typeof ApiGoldPriceRoute
+  ApiMarketCandlesRoute: typeof ApiMarketCandlesRoute
   ApiNewsRoute: typeof ApiNewsRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
+  ApiScannerAnalyzeRoute: typeof ApiScannerAnalyzeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -185,11 +224,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGoldPriceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/market-candles': {
+      id: '/api/market-candles'
+      path: '/api/market-candles'
+      fullPath: '/api/market-candles'
+      preLoaderRoute: typeof ApiMarketCandlesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/news': {
       id: '/api/news'
       path: '/api/news'
       fullPath: '/api/news'
       preLoaderRoute: typeof ApiNewsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/scanner/analyze': {
+      id: '/api/scanner/analyze'
+      path: '/api/scanner/analyze'
+      fullPath: '/api/scanner/analyze'
+      preLoaderRoute: typeof ApiScannerAnalyzeRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -203,7 +263,10 @@ const rootRouteChildren: RootRouteChildren = {
   ScannerRoute: ScannerRoute,
   ApiFearGreedRoute: ApiFearGreedRoute,
   ApiGoldPriceRoute: ApiGoldPriceRoute,
+  ApiMarketCandlesRoute: ApiMarketCandlesRoute,
   ApiNewsRoute: ApiNewsRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
+  ApiScannerAnalyzeRoute: ApiScannerAnalyzeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
