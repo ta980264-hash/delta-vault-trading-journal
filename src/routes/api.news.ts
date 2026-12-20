@@ -159,36 +159,35 @@ async function fetchNews(): Promise<NewsPayload> {
   return { items, fetchedAt: now.toISOString() };
 }
 
+export async function getNewsPayload(): Promise<NewsPayload & { stale?: boolean }> {
+  if (cachedNews && cachedNews.expiresAt > Date.now()) return cachedNews.data;
+  try {
+    const data = await fetchNews();
+    cachedNews = { expiresAt: Date.now() + CACHE_TTL_MS, data };
+    return data;
+  } catch {
+    if (cachedNews) return { ...cachedNews.data, stale: true };
+    throw new Error("Live news is temporarily unavailable.");
+  }
+}
+
 export const Route = createFileRoute("/api/news")({
   server: {
     handlers: {
       GET: async () => {
-        if (cachedNews && cachedNews.expiresAt > Date.now()) {
-          return Response.json(cachedNews.data, {
-            headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=300" },
-          });
-        }
         try {
-          const data = await fetchNews();
-          cachedNews = { expiresAt: Date.now() + CACHE_TTL_MS, data };
+          const data = await getNewsPayload();
           return Response.json(data, {
-            headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=300" },
+            headers: {
+              "Cache-Control": data.stale
+                ? "no-store"
+                : "public, s-maxage=300, stale-while-revalidate=300",
+            },
           });
         } catch {
-          if (cachedNews) {
-            return Response.json(
-              { ...cachedNews.data, stale: true },
-              {
-                headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" },
-              },
-            );
-          }
           return Response.json(
             { error: "Live news is temporarily unavailable." },
-            {
-              status: 503,
-              headers: { "Cache-Control": "no-store" },
-            },
+            { status: 503, headers: { "Cache-Control": "no-store" } },
           );
         }
       },
