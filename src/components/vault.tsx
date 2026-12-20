@@ -4,6 +4,8 @@ import { createChart, CandlestickSeries, ColorType, CrosshairMode } from "lightw
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { MarketCandle, ScannerTimeframe } from "@/lib/scanner-analysis";
 import { localDateKey, useTrades, type TradeEntry } from "@/lib/trades";
+import { useVaultAccount } from "@/components/subscriptions";
+import { getVaultAccessToken } from "@/lib/supabase";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -31,6 +33,7 @@ const navigation = [
 
 export function VaultShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { isAdmin } = useVaultAccount();
   const [notifications, setNotifications] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const trades = useTrades();
@@ -77,6 +80,14 @@ export function VaultShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="header-actions">
+            {isAdmin && (
+              <Link to="/admin" className="admin-top-link">
+                Admin
+              </Link>
+            )}
+            <Link to="/account" className="avatar" aria-label="Manage account">
+              <UserRound size={16} aria-hidden="true" />
+            </Link>
             <span className="header-streak">
               <Flame size={13} /> {tradingStreak} <span>DAY STREAK</span>
             </span>
@@ -87,13 +98,6 @@ export function VaultShell({ children }: { children: ReactNode }) {
             >
               <Bell size={19} />
               <i />
-            </button>
-            <button
-              className="avatar"
-              aria-label="View trader profile"
-              onClick={() => setNotifications(true)}
-            >
-              <UserRound size={16} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -285,7 +289,11 @@ export function MarketChart({
   const marketData = useQuery({
     queryKey: ["market-chart-candles", timeframe],
     queryFn: async () => {
-      const response = await fetch(`/api/market-candles?timeframe=${timeframe}`);
+      const token = await getVaultAccessToken();
+      if (!token) throw new Error("Sign in to load gold candles.");
+      const response = await fetch(`/api/market-candles?timeframe=${timeframe}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       const payload = (await response.json()) as
         { candles: MarketCandle[]; source: string } | { error: string };
       if (!response.ok || "error" in payload) {

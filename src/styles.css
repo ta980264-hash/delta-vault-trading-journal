@@ -1928,11 +1928,11 @@ blockquote {
 }
 body {
   font-family: "Plus Jakarta Sans", sans-serif;
-  background: #000;
+  background: #09090b;
   color: #fff;
 }
 .vault-app {
-  background: #000;
+  background: #09090b;
 }
 .brand small {
   font-family: "Plus Jakarta Sans", sans-serif;
@@ -3417,5 +3417,423 @@ blockquote {
   }
   .scanner-auth-card {
     padding: 21px 17px;
+  }
+}
+
+.admin-top-link {
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.admin-top-link:hover,
+.account-status-card .text-link:hover,
+.telegram-fallback:hover {
+  color: var(--muted-foreground);
+}
+.avatar[href] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+.account-page-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 18px;
+  align-items: start;
+}
+.account-panel,
+.account-subscription-panel,
+.paywall-wrap,
+.admin-access,
+.admin-empty {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #111113;
+}
+.account-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px;
+}
+.account-panel-compact {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.account-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--foreground);
+}
+.account-panel-copy h2,
+.paywall-heading h2 {
+  margin: 5px 0 6px;
+  color: var(--foreground);
+  font-size: 20px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.account-panel-copy p,
+.account-subscription-panel > p,
+.paywall-heading > p,
+.plan-card > p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.account-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.account-form label {
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 600;
+}
+.account-form input {
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  padding: 0 12px;
+  background: #09090b;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 16px;
+}
+.account-form input:focus-visible,
+.account-form button:focus-visible,
+.plan-card button:focus-visible,
+.admin-request button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.account-help,
+.account-message,
+.admin-request-id {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.account-message {
+  margin: 0;
+}
+.account-message.error {
+  color: var(--loss);
+}
+.account-panel .primary-button,
+.account-panel .secondary-button,
+.plan-card .primary-button,
+.plan-card .secondary-button,
+.admin-request .primary-button,
+.admin-request .secondary-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 6px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+.account-panel .primary-button,
+.plan-card .primary-button,
+.admin-request .primary-button {
+  border: 1px solid var(--foreground);
+  background: var(--foreground);
+  color: var(--background);
+}
+.account-panel .secondary-button,
+.plan-card .secondary-button,
+.admin-request .secondary-button {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--foreground);
+}
+.account-panel button:disabled,
+.plan-card button:disabled,
+.admin-request button:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+.account-panel .text-button,
+.plan-card .text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.account-subscription-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px;
+}
+.account-status-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 12px;
+  color: var(--foreground);
+  font-size: 13px;
+}
+.account-status-card .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.paywall-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 22px;
+}
+.account-subscription-panel .paywall-wrap {
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.paywall-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.plans-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.plan-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 18px;
+  background: #09090b;
+}
+.plan-card-selected {
+  border-color: var(--muted-foreground);
+}
+.plan-card-top {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.plan-card h3 {
+  margin: 0;
+  color: var(--foreground);
+  font-size: 17px;
+}
+.plan-card .plan-duration {
+  font-size: 13px;
+}
+.plan-price {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.plan-price strong {
+  color: var(--foreground);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 25px;
+  font-variant-numeric: tabular-nums;
+}
+.plan-price span {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.plan-card ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  list-style: none;
+}
+.plan-card li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.plan-card li svg {
+  flex: none;
+  color: var(--foreground);
+}
+.plan-card .secondary-button,
+.plan-card .primary-button {
+  width: 100%;
+  margin-top: auto;
+}
+.subscription-status {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 9px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.subscription-status.active {
+  color: var(--foreground);
+}
+.subscription-status.pending {
+  color: var(--foreground);
+}
+.subscription-status.expired {
+  color: var(--muted-foreground);
+}
+.telegram-fallback {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  text-align: center;
+}
+.request-details {
+  width: 100%;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.request-details summary {
+  cursor: pointer;
+}
+.request-details pre {
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.admin-access {
+  display: flex;
+  max-width: 460px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 48px auto;
+  padding: 24px;
+}
+.admin-access h1 {
+  margin: 0;
+  font-size: 24px;
+}
+.admin-access p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.admin-request-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.admin-request {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px;
+}
+.admin-request-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+.admin-request-main h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 17px;
+}
+.admin-request-main p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.admin-request-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-empty {
+  padding: 20px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.admin-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 18px;
+}
+@media (max-width: 720px) {
+  .account-page-grid,
+  .plans-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .account-page-grid {
+    gap: 12px;
+  }
+  .account-panel,
+  .account-subscription-panel,
+  .paywall-wrap {
+    padding: 17px;
+  }
+  .account-panel-compact {
+    padding: 0;
+  }
+  .admin-request {
+    flex-direction: column;
+  }
+  .admin-request-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+  .admin-request-actions button {
+    width: 100%;
+  }
+  .admin-top-link {
+    font-size: 10px;
   }
 }

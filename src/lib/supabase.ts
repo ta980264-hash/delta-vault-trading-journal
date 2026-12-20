@@ -18,6 +18,19 @@ type SignalRow = {
   analysis: Json;
 };
 
+export type SubscriptionRow = {
+  id: string;
+  user_id: string;
+  plan: "weekly" | "monthly";
+  status: "pending" | "active" | "rejected" | "revoked" | "expired";
+  price_cents: number;
+  starts_at: string | null;
+  expires_at: string | null;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
+  created_at: string;
+};
+
 type Database = {
   public: {
     Tables: {
@@ -25,6 +38,28 @@ type Database = {
         Row: SignalRow;
         Insert: Omit<SignalRow, "id" | "created_at"> & { id?: string; created_at?: string };
         Update: Partial<Omit<SignalRow, "id" | "user_id" | "created_at">>;
+        Relationships: [];
+      };
+      subscriptions: {
+        Row: SubscriptionRow;
+        Insert: Omit<
+          SubscriptionRow,
+          "id" | "created_at" | "starts_at" | "expires_at" | "reviewed_at" | "reviewed_by"
+        > & {
+          id?: string;
+          created_at?: string;
+          starts_at?: string | null;
+          expires_at?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+        };
+        Update: Partial<Omit<SubscriptionRow, "id" | "user_id" | "created_at">>;
+        Relationships: [];
+      };
+      profiles: {
+        Row: { id: string; email: string; role: "user" | "admin"; created_at: string };
+        Insert: { id: string; email: string; role?: "user" | "admin"; created_at?: string };
+        Update: Partial<{ email: string; role: "user" | "admin" }>;
         Relationships: [];
       };
     };
@@ -56,6 +91,14 @@ export function getSupabaseClient(): SupabaseClient<Database> | null {
     },
   });
   return singleton;
+}
+
+export async function getVaultAccessToken(): Promise<string | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const { data, error } = await client.auth.getSession();
+  if (error) return null;
+  return data.session?.access_token ?? null;
 }
 
 export function getSupabaseEmailRedirectUrl(): string {

@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ScanLine } from "lucide-react";
 import { VaultShell, PageHeading, MarketChart } from "@/components/vault";
 import { ScannerConsole } from "@/components/scanner-console";
+import { FeatureGate } from "@/components/subscriptions";
+import { getVaultAccessToken } from "@/lib/supabase";
 
 export const Route = createFileRoute("/scanner")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -26,6 +28,16 @@ export const Route = createFileRoute("/scanner")({
 type GoldQuote = { price: number; updatedAt: string; stale?: boolean };
 
 function Scanner() {
+  return (
+    <VaultShell>
+      <FeatureGate>
+        <ScannerContent />
+      </FeatureGate>
+    </VaultShell>
+  );
+}
+
+function ScannerContent() {
   const search = Route.useSearch();
   const timeframe = ["15M", "1H", "4H", "1D"].includes(search["timeframe"] ?? "")
     ? search["timeframe"]!
@@ -33,7 +45,12 @@ function Scanner() {
   const quote = useQuery({
     queryKey: ["scanner-gold-quote"],
     queryFn: async () => {
-      const response = await fetch("/api/gold-price", { cache: "no-store" });
+      const token = await getVaultAccessToken();
+      if (!token) throw new Error("Sign in to load the gold quote.");
+      const response = await fetch("/api/gold-price", {
+        cache: "no-store",
+        headers: { Authorization: `Bearer ${token}` },
+      });
       if (!response.ok) throw new Error("Spot quote unavailable");
       return response.json() as Promise<GoldQuote>;
     },
@@ -49,7 +66,7 @@ function Scanner() {
       : "—";
 
   return (
-    <VaultShell>
+    <>
       <PageHeading
         eyebrow="CLARITY BEFORE EXECUTION"
         title="Market scanner"
@@ -118,6 +135,6 @@ function Scanner() {
         </div>
       </section>
       <ScannerConsole />
-    </VaultShell>
+    </>
   );
 }

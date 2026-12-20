@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { requireActiveSubscriber } from "@/lib/subscription-admin.server";
 
 type FeedItem = {
   id: string;
@@ -174,15 +175,13 @@ export async function getNewsPayload(): Promise<NewsPayload & { stale?: boolean 
 export const Route = createFileRoute("/api/news")({
   server: {
     handlers: {
-      GET: async () => {
+      GET: async ({ request }) => {
+        const access = await requireActiveSubscriber(request);
+        if ("response" in access) return access.response;
         try {
           const data = await getNewsPayload();
           return Response.json(data, {
-            headers: {
-              "Cache-Control": data.stale
-                ? "no-store"
-                : "public, s-maxage=300, stale-while-revalidate=300",
-            },
+            headers: { "Cache-Control": "private, no-store" },
           });
         } catch {
           return Response.json(
