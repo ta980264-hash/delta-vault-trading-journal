@@ -1,10 +1,19 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { BookOpen, CalendarDays, ChevronLeft, ChevronRight, Plus, ShieldCheck } from "lucide-react";
 import { VaultShell, PageHeading, ResultPills, TradeList } from "@/components/vault";
 import { MentorReview } from "@/components/mentor-review";
-import { localDateKey, parseRiskReward, saveTrade, useTrades, type TradeEntry } from "@/lib/trades";
+import { useVaultAccount } from "@/components/subscriptions";
+import {
+  localDateKey,
+  parseRiskReward,
+  saveTrade,
+  saveTradeToAccount,
+  useTrades,
+  type TradeEntry,
+} from "@/lib/trades";
 
 export const Route = createFileRoute("/journal")({
   validateSearch: z.object({
@@ -44,6 +53,8 @@ function localDateTimeInput(date: Date) {
 function Journal() {
   const search = Route.useSearch();
   const trades = useTrades();
+  const { user } = useVaultAccount();
+  const queryClient = useQueryClient();
   const now = new Date();
   const month = Math.max(0, Math.min(11, search.month ?? now.getMonth()));
   const year = Math.max(2000, Math.min(2100, search.year ?? now.getFullYear()));
@@ -63,11 +74,14 @@ function Journal() {
     (trade) => localDateKey(new Date(trade.tradedAt)) === selectedKey,
   );
   const [saved, setSaved] = useState(false);
+  const [syncPending, setSyncPending] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaved(false);
+    setSyncPending(false);
     setFormError("");
     const form = event.currentTarget;
     const formData = new FormData(form);
@@ -115,12 +129,25 @@ function Journal() {
         .slice(0, 2000),
       tradedAt: tradedAt.toISOString(),
     };
-    if (!saveTrade(trade)) {
+    setSaving(true);
+    if (!saveTrade(trade, user?.id)) {
+      setSaving(false);
       setFormError("This browser could not save the trade. Check available storage and try again.");
       return;
     }
+    let synced = false;
+    try {
+      if (user) synced = await saveTradeToAccount(trade, user.id);
+    } catch {
+      synced = false;
+    }
+    setSyncPending(Boolean(user && !synced));
+    if (user && synced) {
+      await queryClient.invalidateQueries({ queryKey: ["journal-trades", user.id] });
+    }
     form.reset();
     setSaved(true);
+    setSaving(false);
   }
 
   const monthSearch = (target: Date) => ({
@@ -258,7 +285,11 @@ function Journal() {
               <h2>{search.entry ? "New trade entry" : "Log a trade"}</h2>
               <BookOpen size={16} className="text-primary" />
             </div>
-            <p>Saved locally in this browser and used to calculate your journal metrics.</p>
+            <p>
+              {user
+                ? "Your journal is linked to your account and this browser."
+                : "Your journal is saved in this browser. Sign in to sync it across devices."}
+            </p>
             <form key={`${year}-${month}-${day}`} className="entry-form" onSubmit={submit}>
               <div className="form-pair">
                 <label>
@@ -356,8 +387,8 @@ function Journal() {
                 Trading reflection
                 <textarea name="reflection" maxLength={2000} placeholder="What did you notice?" />
               </label>
-              <button type="submit" className="primary-button">
-                <Plus size={15} /> Save trade
+              <button type="submit" className="primary-button" disabled={saving}>
+                <Plus size={15} /> {saving ? "Saving…" : "Save trade"}
               </button>
               {saved && (
                 <p className="status-note" role="status">
@@ -365,7 +396,11 @@ function Journal() {
                     size={14}
                     style={{ display: "inline", verticalAlign: "middle", marginRight: 5 }}
                   />{" "}
-                  Trade saved. Your dashboard and risk guard are updated.
+                  {syncPending
+                    ? "Trade saved on this device. Account sync is pending and will retry when you return."
+                    : user
+                      ? "Trade saved to your account. Your dashboard and risk guard are updated."
+                      : "Trade saved on this device. Your dashboard and risk guard are updated."}
                 </p>
               )}
               {formError && (
@@ -374,8 +409,9 @@ function Journal() {
                 </p>
               )}
               <p className="caption">
-                Journal records are stored on this device and browser; they are not synced to an
-                account.
+                {user
+                  ? "Signed-in entries are synced to your private account. Existing device entries are imported once when first synced."
+                  : "Sign in to back up this journal privately and continue it on another device."}
               </p>
             </form>
           </section>

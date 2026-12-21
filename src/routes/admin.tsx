@@ -1,83 +1,194 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, RefreshCw, ShieldAlert, X } from "lucide-react";
-import { useState } from "react";
+import {
+  ArrowDownUp,
+  ArrowLeft,
+  Check,
+  Clock3,
+  Copy,
+  Crown,
+  History,
+  Search,
+  ShieldAlert,
+  UserRound,
+  UsersRound,
+  X,
+} from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useVaultAccount } from "@/components/subscriptions";
-import { VaultShell, PageHeading } from "@/components/vault";
+import { PageHeading, VaultShell } from "@/components/vault";
 
-type AdminRequest = {
+type AdminUser = {
   id: string;
-  user_id: string;
   email: string;
-  plan: "weekly" | "monthly";
-  status: "pending" | "active" | "rejected" | "revoked" | "expired";
-  price_cents: number;
-  created_at: string;
-  starts_at: string | null;
-  expires_at: string | null;
+  createdAt: string;
+  state: "active" | "pending" | "expired" | "free";
+  currentPlan: "weekly" | "monthly" | null;
+  expiresAt: string | null;
+  tradeCount: number | null;
+  currentStreak: number | null;
+  telegramNote: string | null;
+  pendingRequests: Array<{
+    id: string;
+    plan: "weekly" | "monthly";
+    status: "pending" | "active" | "rejected" | "revoked" | "expired";
+    price_cents: number;
+    request_note: string | null;
+    created_at: string;
+  }>;
 };
-const requestKey = ["admin-subscription-requests"] as const;
+
+type AuditLog = {
+  id: string;
+  admin_email: string;
+  target_user_id: string;
+  action: string;
+  plan: "weekly" | "monthly" | null;
+  new_expiry: string | null;
+  created_at: string;
+};
+
+type DirectoryResponse = {
+  users: AdminUser[];
+  auditLogs: AuditLog[];
+  summary: {
+    totalUsers: number;
+    activeWeekly: number;
+    activeMonthly: number;
+    pendingRequests: number;
+  };
+};
+
+type DirectoryFilter = "all" | "pending" | "active" | "expired" | "free";
+const directoryKey = ["admin-user-directory"] as const;
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
       { title: "Admin — DELTA VAULT" },
-      { name: "description", content: "Review and manage subscription requests." },
+      { name: "description", content: "Manage members and subscription access." },
     ],
   }),
   component: AdminPage,
 });
 
+function formatDate(value: string | null | undefined) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+function formatDateOnly(value: string | null | undefined) {
+  return value ? value.slice(0, 10) : "—";
+}
+
+function formatTime(value: string) {
+  return new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
 function AdminPage() {
   const { client, user, loading, isAdmin } = useVaultAccount();
   const queryClient = useQueryClient();
+  const [filter, setFilter] = useState<DirectoryFilter>("all");
+  const [search, setSearch] = useState("");
   const [workingId, setWorkingId] = useState("");
   const [error, setError] = useState("");
-  const requestsQuery = useQuery({
-    queryKey: requestKey,
+  const [grantUser, setGrantUser] = useState<AdminUser | null>(null);
+  const [grantPlan, setGrantPlan] = useState<"weekly" | "monthly">("monthly");
+  const [expiryMode, setExpiryMode] = useState<"days" | "date">("days");
+  const [grantDays, setGrantDays] = useState("14");
+  const [expiryDate, setExpiryDate] = useState("");
+  const [showAudit, setShowAudit] = useState(false);
+
+  const directoryQuery = useQuery({
+    queryKey: directoryKey,
     enabled: Boolean(client && isAdmin),
-    refetchInterval: 30_000,
-    queryFn: async () => {
+    refetchInterval: 20_000,
+    queryFn: async (): Promise<DirectoryResponse> => {
       if (!client) throw new Error("Account service unavailable.");
       const { data } = await client.auth.getSession();
       const token = data.session?.access_token;
       if (!token) throw new Error("Your session has expired.");
-      const response = await fetch("/api/admin/requests", {
+      const response = await fetch("/api/admin/subscriptions", {
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
       });
-      const payload = (await response.json()) as { requests?: AdminRequest[]; error?: string };
-      if (!response.ok) throw new Error(payload.error ?? "Could not load requests.");
-      return payload.requests ?? [];
+      const payload = (await response.json()) as DirectoryResponse & { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? "Could not load the user directory.");
+      return payload;
     },
   });
 
-  async function moderate(
-    subscriptionId: string,
-    action: "approve-weekly" | "approve-monthly" | "reject" | "revoke",
-  ) {
+  const directory = directoryQuery.data;
+  const visibleUsers = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase();
+    return (directory?.users ?? []).filter((member) => {
+      const matchesFilter = filter === "all" || member.state === filter;
+      const matchesSearch =
+        !normalizedSearch ||
+        member.email.toLowerCase().includes(normalizedSearch) ||
+        member.id.toLowerCase().includes(normalizedSearch);
+      return matchesFilter && matchesSearch;
+    });
+  }, [directory?.users, filter, search]);
+
+  async function postAction(payload: Record<string, unknown>, busyId: string) {
+    if (!client) return;
     setError("");
-    setWorkingId(subscriptionId);
+    setWorkingId(busyId);
     try {
-      const { data } = await client!.auth.getSession();
+      const { data } = await client.auth.getSession();
       const token = data.session?.access_token;
       if (!token) throw new Error("Your session has expired. Sign in again.");
-      const response = await fetch("/api/admin/action", {
+      const response = await fetch("/api/admin/subscriptions", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ subscriptionId, action }),
+        body: JSON.stringify(payload),
       });
-      const payload = (await response.json()) as { error?: string };
-      if (!response.ok) throw new Error(payload.error ?? "The request could not be updated.");
-      await queryClient.invalidateQueries({ queryKey: requestKey });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? "The subscription could not be updated.");
+      await queryClient.invalidateQueries({ queryKey: directoryKey });
+      await queryClient.invalidateQueries({ queryKey: ["vault-subscription"] });
+      setGrantUser(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The request could not be updated.");
+      setError(cause instanceof Error ? cause.message : "The subscription could not be updated.");
     } finally {
       setWorkingId("");
     }
   }
 
-  if (loading)
+  function openGrant(member: AdminUser) {
+    setGrantUser(member);
+    setGrantPlan("monthly");
+    setExpiryMode("days");
+    setGrantDays("14");
+    setExpiryDate("");
+  }
+
+  function submitGrant(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!grantUser) return;
+    const payload: Record<string, unknown> = {
+      operation: "grant",
+      targetUserId: grantUser.id,
+      plan: grantPlan,
+    };
+    if (expiryMode === "days") payload["days"] = Number(grantDays);
+    else if (expiryDate)
+      payload["expiresAt"] = new Date(`${expiryDate}T23:59:59.999Z`).toISOString();
+    void postAction(payload, grantUser.id);
+  }
+
+  if (loading) {
     return (
       <VaultShell>
         <div className="admin-access glass" role="status">
@@ -85,6 +196,7 @@ function AdminPage() {
         </div>
       </VaultShell>
     );
+  }
   if (!user || !isAdmin) {
     return (
       <VaultShell>
@@ -101,20 +213,32 @@ function AdminPage() {
     );
   }
 
-  const requests = requestsQuery.data ?? [];
+  const summary = directory?.summary;
+  const filters: Array<{ id: DirectoryFilter; label: string; count: number | undefined }> = [
+    { id: "all", label: "All members", count: summary?.totalUsers },
+    { id: "pending", label: "Pending", count: summary?.pendingRequests },
+    {
+      id: "active",
+      label: "Active Pro",
+      count: (summary?.activeWeekly ?? 0) + (summary?.activeMonthly ?? 0),
+    },
+    { id: "expired", label: "Expired", count: undefined },
+    { id: "free", label: "Free", count: undefined },
+  ];
+
   return (
     <VaultShell>
       <PageHeading
-        eyebrow="MANUAL SUBSCRIPTION REVIEW"
-        title="Admin requests"
-        description={`Signed in as ${user.email}. Approvals activate access immediately.`}
+        eyebrow="MEMBER OPERATIONS"
+        title="User management"
+        description={`Signed in as ${user.email}. Subscription changes are audited and take effect immediately on the server.`}
         action={
           <button
             className="secondary-button"
             type="button"
-            onClick={() => void requestsQuery.refetch()}
+            onClick={() => void directoryQuery.refetch()}
           >
-            <RefreshCw size={15} /> Refresh
+            <ArrowDownUp size={15} /> Refresh
           </button>
         }
       />
@@ -123,81 +247,333 @@ function AdminPage() {
           {error}
         </p>
       )}
-      {requestsQuery.isError && (
+      {directoryQuery.isError && (
         <p className="account-message error" role="alert">
-          {requestsQuery.error.message}
+          {directoryQuery.error.message}
         </p>
       )}
-      <section className="admin-request-list" aria-label="Subscription requests">
-        {requestsQuery.isPending ? (
-          <div className="glass admin-empty" role="status">
-            Loading requests…
+
+      <section className="admin-metrics" aria-label="Membership totals">
+        <article className="glass admin-metric">
+          <span>
+            <UsersRound size={16} /> Total users
+          </span>
+          <strong>{summary?.totalUsers ?? "—"}</strong>
+        </article>
+        <article className="glass admin-metric">
+          <span>
+            <Clock3 size={16} /> Pending requests
+          </span>
+          <strong>{summary?.pendingRequests ?? "—"}</strong>
+        </article>
+        <article className="glass admin-metric">
+          <span>
+            <Crown size={16} /> Active weekly
+          </span>
+          <strong>{summary?.activeWeekly ?? "—"}</strong>
+        </article>
+        <article className="glass admin-metric">
+          <span>
+            <Crown size={16} /> Active monthly
+          </span>
+          <strong>{summary?.activeMonthly ?? "—"}</strong>
+        </article>
+      </section>
+
+      <section className="admin-directory glass" aria-labelledby="directory-heading">
+        <div className="admin-directory-heading">
+          <div>
+            <span className="eyebrow">ACCOUNT DIRECTORY</span>
+            <h2 id="directory-heading">Members</h2>
           </div>
-        ) : requests.length === 0 ? (
-          <div className="glass admin-empty">No subscription requests yet.</div>
+          <label className="admin-search">
+            <Search size={16} />
+            <span className="sr-only">Search members by email or user ID</span>
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search email or user ID"
+            />
+          </label>
+        </div>
+        <div className="admin-filters" aria-label="Filter members">
+          {filters.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              aria-pressed={filter === item.id}
+              className={filter === item.id ? "admin-filter active" : "admin-filter"}
+              onClick={() => setFilter(item.id)}
+            >
+              {item.label}
+              {item.count !== undefined && <span>{item.count}</span>}
+            </button>
+          ))}
+        </div>
+
+        {directoryQuery.isPending ? (
+          <div className="admin-empty" role="status">
+            Loading the member directory…
+          </div>
+        ) : visibleUsers.length === 0 ? (
+          <div className="admin-empty">No members match this view.</div>
         ) : (
-          requests.map((request) => (
-            <article className="glass admin-request" key={request.id}>
-              <div className="admin-request-main">
-                <span className="eyebrow">
-                  {request.status.toUpperCase()} ·{" "}
-                  {request.plan === "weekly" ? "WEEKLY PASS" : "MONTHLY PRO"}
-                </span>
-                <h2>{request.email}</h2>
-                <p className="admin-request-id">User ID · {request.user_id}</p>
-                <p>
-                  ${(request.price_cents / 100).toFixed(2)} · Requested{" "}
-                  {new Date(request.created_at).toLocaleString()}
-                </p>
-                {request.expires_at && (
-                  <p>Expires {new Date(request.expires_at).toLocaleDateString("en-CA")}</p>
-                )}
-              </div>
-              <div className="admin-request-actions">
-                {request.status === "pending" && (
-                  <>
-                    <button
-                      type="button"
-                      className="primary-button"
-                      disabled={Boolean(workingId)}
-                      onClick={() =>
-                        void moderate(
-                          request.id,
-                          request.plan === "weekly" ? "approve-weekly" : "approve-monthly",
-                        )
-                      }
-                    >
-                      <Check size={15} /> Approve{" "}
-                      {request.plan === "weekly" ? "7 days / weekly" : "30 days / monthly"}
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      disabled={Boolean(workingId)}
-                      onClick={() => void moderate(request.id, "reject")}
-                    >
-                      <X size={15} /> Reject
-                    </button>
-                  </>
-                )}
-                {request.status === "active" && (
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={Boolean(workingId)}
-                    onClick={() => void moderate(request.id, "revoke")}
-                  >
-                    <X size={15} /> Revoke access
-                  </button>
-                )}
-              </div>
-            </article>
-          ))
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Member</th>
+                  <th>Joined</th>
+                  <th>Plan</th>
+                  <th>Journal trades</th>
+                  <th>Current streak (UTC days)</th>
+                  <th>Request note</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleUsers.map((member) => {
+                  const pendingRequest = member.pendingRequests[0];
+                  const actionBusy = workingId === member.id || workingId === pendingRequest?.id;
+                  return (
+                    <tr key={member.id}>
+                      <td className="admin-member-cell">
+                        <strong>{member.email}</strong>
+                        <button
+                          type="button"
+                          className="admin-copy-id"
+                          aria-label={`Copy user ID for ${member.email}`}
+                          onClick={() => void navigator.clipboard.writeText(member.id)}
+                        >
+                          <span>{member.id}</span>
+                          <Copy size={12} aria-hidden="true" />
+                        </button>
+                      </td>
+                      <td>{formatDateOnly(member.createdAt)}</td>
+                      <td>
+                        <span className={`admin-state ${member.state}`}>
+                          {member.state === "active"
+                            ? `${member.currentPlan === "weekly" ? "Weekly" : "Monthly"} Pro`
+                            : member.state}
+                        </span>
+                        {member.expiresAt && (
+                          <small>Until {formatDateOnly(member.expiresAt)}</small>
+                        )}
+                      </td>
+                      <td>{member.tradeCount ?? 0}</td>
+                      <td>{member.currentStreak ?? 0} days</td>
+                      <td className="admin-note-cell" title={member.telegramNote ?? undefined}>
+                        {member.telegramNote || "—"}
+                      </td>
+                      <td className="admin-row-actions">
+                        {pendingRequest && (
+                          <div className="admin-pending-actions">
+                            <span>
+                              {pendingRequest.plan} · $
+                              {((pendingRequest.price_cents ?? 0) / 100).toFixed(2)}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={Boolean(workingId)}
+                              onClick={() =>
+                                void postAction(
+                                  {
+                                    operation: "approve",
+                                    targetUserId: member.id,
+                                    plan: pendingRequest.plan,
+                                    subscriptionId: pendingRequest.id,
+                                  },
+                                  pendingRequest.id,
+                                )
+                              }
+                              aria-label={`Approve ${pendingRequest.plan} request for ${member.email}`}
+                            >
+                              <Check size={15} /> Approve
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-icon-action"
+                              disabled={Boolean(workingId)}
+                              onClick={() =>
+                                void postAction(
+                                  {
+                                    operation: "reject",
+                                    targetUserId: member.id,
+                                    subscriptionId: pendingRequest.id,
+                                  },
+                                  pendingRequest.id,
+                                )
+                              }
+                              aria-label={`Reject request for ${member.email}`}
+                            >
+                              <X size={15} />
+                            </button>
+                          </div>
+                        )}
+                        <div className="admin-row-actions-main">
+                          {member.state === "active" && (
+                            <button
+                              type="button"
+                              className="admin-text-action danger"
+                              disabled={Boolean(workingId)}
+                              onClick={() => {
+                                if (window.confirm(`Revoke Pro access for ${member.email}?`))
+                                  void postAction(
+                                    { operation: "revoke", targetUserId: member.id },
+                                    member.id,
+                                  );
+                              }}
+                            >
+                              Revoke Pro
+                            </button>
+                          )}
+                          {member.state !== "active" && (
+                            <button
+                              type="button"
+                              className="admin-text-action"
+                              disabled={Boolean(workingId)}
+                              onClick={() => openGrant(member)}
+                            >
+                              <Crown size={14} /> Grant Pro
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="admin-data-note">
+          <UserRound size={15} /> Journal totals and streaks are calculated from signed-in account
+          records; the streak uses UTC calendar days. Payment notes are limited to 500 characters.
+        </p>
+      </section>
+
+      <section className="admin-audit glass">
+        <button
+          className="admin-audit-toggle"
+          type="button"
+          aria-expanded={showAudit}
+          onClick={() => setShowAudit((value) => !value)}
+        >
+          <span>
+            <History size={17} /> Recent admin activity
+          </span>
+          <span>{showAudit ? "Hide" : "Show"}</span>
+        </button>
+        {showAudit && (
+          <div className="admin-audit-list">
+            {(directory?.auditLogs ?? []).length === 0 ? (
+              <p className="admin-empty">No subscription actions recorded yet.</p>
+            ) : (
+              directory?.auditLogs.map((entry) => (
+                <div className="admin-audit-row" key={entry.id}>
+                  <span>
+                    <strong>{entry.action.replaceAll("_", " ")}</strong>
+                    <small>
+                      {entry.plan ? `${entry.plan} · ` : ""}
+                      {entry.admin_email} · member {entry.target_user_id}
+                    </small>
+                  </span>
+                  <time dateTime={entry.created_at}>{formatTime(entry.created_at)}</time>
+                </div>
+              ))
+            )}
+          </div>
         )}
       </section>
+
       <Link to="/" className="text-link admin-back">
         <ArrowLeft size={14} /> Back to vault
       </Link>
+
+      <Dialog
+        open={Boolean(grantUser)}
+        onOpenChange={(open) => {
+          if (!open) setGrantUser(null);
+        }}
+      >
+        <DialogContent className="admin-grant-modal">
+          <DialogHeader>
+            <span className="eyebrow">MANUAL ACCESS</span>
+            <DialogTitle>Grant Pro access</DialogTitle>
+            <DialogDescription>{grantUser?.email}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitGrant}>
+            <label>
+              Plan
+              <select
+                value={grantPlan}
+                onChange={(event) => setGrantPlan(event.target.value as "weekly" | "monthly")}
+              >
+                <option value="weekly">Weekly pass · $4.99</option>
+                <option value="monthly">Monthly Pro · $14.99</option>
+              </select>
+            </label>
+            <fieldset className="admin-expiry-modes">
+              <legend>Expiry</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="expiry-mode"
+                  value="days"
+                  checked={expiryMode === "days"}
+                  onChange={() => setExpiryMode("days")}
+                />{" "}
+                Number of days
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="expiry-mode"
+                  value="date"
+                  checked={expiryMode === "date"}
+                  onChange={() => setExpiryMode("date")}
+                />{" "}
+                Exact date
+              </label>
+            </fieldset>
+            {expiryMode === "days" ? (
+              <label>
+                Access duration (1–3650 days)
+                <input
+                  type="number"
+                  min="1"
+                  max="3650"
+                  required
+                  value={grantDays}
+                  onChange={(event) => setGrantDays(event.target.value)}
+                />
+              </label>
+            ) : (
+              <label>
+                Access through
+                <input
+                  type="date"
+                  required
+                  value={expiryDate}
+                  onChange={(event) => setExpiryDate(event.target.value)}
+                />
+              </label>
+            )}
+            <p className="admin-modal-note">
+              Granting replaces any current active pass. The change and expiry are recorded in the
+              admin audit log.
+            </p>
+            <div className="admin-modal-actions">
+              <button type="button" className="secondary-button" onClick={() => setGrantUser(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="primary-button" disabled={Boolean(workingId)}>
+                {workingId ? "Saving…" : "Grant access"}
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </VaultShell>
   );
 }

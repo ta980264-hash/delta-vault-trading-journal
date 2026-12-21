@@ -62,13 +62,13 @@ export function useVaultAccount() {
     queryKey: ["vault-subscription", user?.id],
     enabled: Boolean(client && user?.id),
     staleTime: 0,
-    refetchInterval: 30_000,
+    refetchInterval: 5_000,
     queryFn: async () => {
       if (!client || !user) return [] as SubscriptionRow[];
       const { data, error } = await client
         .from("subscriptions")
         .select(
-          "id,user_id,plan,status,price_cents,starts_at,expires_at,reviewed_at,reviewed_by,created_at",
+          "id,user_id,plan,status,price_cents,request_note,starts_at,expires_at,reviewed_at,reviewed_by,created_at",
         )
         .eq("user_id", user.id)
         .order("created_at", { ascending: false })
@@ -325,7 +325,9 @@ function PlanCard({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const request = `DELTA VAULT subscription request\nUser Email: ${user?.email ?? ""}\nUser ID: ${user?.id ?? ""}\nSelected Plan: ${plan === "weekly" ? "Weekly Pass" : "Monthly Pro"}\nPrice: $${(price / 100).toFixed(2)}`;
+  const [requestNote, setRequestNote] = useState("");
+  const note = requestNote.trim().slice(0, 500);
+  const request = `DELTA VAULT subscription request\nUser Email: ${user?.email ?? ""}\nUser ID: ${user?.id ?? ""}\nSelected Plan: ${plan === "weekly" ? "Weekly Pass" : "Monthly Pro"}\nPrice: $${(price / 100).toFixed(2)}${note ? `\nRequest note: ${note}` : ""}`;
   const telegramUrl = `https://t.me/${encodeURIComponent(adminTelegramHandle)}?text=${encodeURIComponent(request)}`;
 
   async function requestPlan() {
@@ -361,6 +363,7 @@ function PlanCard({
       plan,
       status: "pending",
       price_cents: price,
+      request_note: note || null,
     });
     setBusy(false);
     if (insertError) {
@@ -398,6 +401,7 @@ function PlanCard({
         plan,
         status: "pending",
         price_cents: price,
+        request_note: note || null,
       });
       if (insertError) {
         setBusy(false);
@@ -441,6 +445,19 @@ function PlanCard({
           <Check size={15} /> 7-day mentor psychology review
         </li>
       </ul>
+      {user && !hasPending && (
+        <label className="plan-request-note">
+          Payment reference or note (optional)
+          <textarea
+            value={requestNote}
+            onChange={(event) => setRequestNote(event.target.value.slice(0, 500))}
+            maxLength={500}
+            rows={3}
+            placeholder="Add a payment reference for the admin"
+            disabled={busy}
+          />
+        </label>
+      )}
       {user ? (
         <button
           type="button"
