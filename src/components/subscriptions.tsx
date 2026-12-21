@@ -295,15 +295,8 @@ function SubscriptionStatus({
   if (active) {
     return (
       <span className="subscription-status active">
-        {planLabel(active.plan)} · Active until{" "}
-        {new Date(active.expires_at!).toLocaleString(undefined, {
-          year: "numeric",
-          month: "long",
-          day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-          timeZoneName: "short",
-        })}
+        {planLabel(active.plan)} · Active · expires {active.expires_at!.slice(0, 10)} ·{" "}
+        {Math.ceil((Date.parse(active.expires_at!) - Date.now()) / 86_400_000)} days left
       </span>
     );
   }

@@ -13,6 +13,7 @@ CREATE OR REPLACE FUNCTION public.admin_manage_subscription(
 )
 RETURNS jsonb
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path TO ''
 AS $function$
 declare
@@ -170,6 +171,9 @@ begin
   end if;
 end;
 $function$;
+
+REVOKE ALL ON FUNCTION public.admin_manage_subscription(uuid, uuid, text, text, integer, timestamptz, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_manage_subscription(uuid, uuid, text, text, integer, timestamptz, uuid) TO service_role;
 
 -- Verify the existing table policies are still present; do not grant client-side write access.
 select policyname, cmd, roles, qual, with_check
