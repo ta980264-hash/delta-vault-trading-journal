@@ -31,6 +31,8 @@ type AdminUser = {
   createdAt: string;
   state: "active" | "pending" | "expired" | "free";
   currentPlan: "weekly" | "monthly" | null;
+  subscriptionStatus: "active" | "pending" | "expired" | "revoked" | "rejected" | null;
+  approvedAt: string | null;
   expiresAt: string | null;
   tradeCount: number | null;
   currentStreak: number | null;
@@ -63,6 +65,7 @@ type DirectoryResponse = {
     activeWeekly: number;
     activeMonthly: number;
     pendingRequests: number;
+    expiredSubscriptions: number;
   };
 };
 
@@ -91,6 +94,15 @@ function formatDateOnly(value: string | null | undefined) {
   return value ? value.slice(0, 10) : "—";
 }
 
+function formatRemainingDays(value: string | null | undefined) {
+  if (!value) return "—";
+  const remaining = Date.parse(value) - Date.now();
+  if (!Number.isFinite(remaining)) return "—";
+  if (remaining <= 0) return "Expired";
+  const days = Math.ceil(remaining / (24 * 60 * 60 * 1000));
+  return `${days} day${days === 1 ? "" : "s"} remaining`;
+}
+
 function formatTime(value: string) {
   return new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
@@ -104,9 +116,6 @@ function AdminPage() {
   const [error, setError] = useState("");
   const [grantUser, setGrantUser] = useState<AdminUser | null>(null);
   const [grantPlan, setGrantPlan] = useState<"weekly" | "monthly">("monthly");
-  const [expiryMode, setExpiryMode] = useState<"days" | "date">("days");
-  const [grantDays, setGrantDays] = useState("14");
-  const [expiryDate, setExpiryDate] = useState("");
   const [showAudit, setShowAudit] = useState(false);
 
   const directoryQuery = useQuery({
@@ -169,23 +178,15 @@ function AdminPage() {
   function openGrant(member: AdminUser) {
     setGrantUser(member);
     setGrantPlan("monthly");
-    setExpiryMode("days");
-    setGrantDays("14");
-    setExpiryDate("");
   }
 
   function submitGrant(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!grantUser) return;
-    const payload: Record<string, unknown> = {
-      operation: "grant",
-      targetUserId: grantUser.id,
-      plan: grantPlan,
-    };
-    if (expiryMode === "days") payload["days"] = Number(grantDays);
-    else if (expiryDate)
-      payload["expiresAt"] = new Date(`${expiryDate}T23:59:59.999Z`).toISOString();
-    void postAction(payload, grantUser.id);
+    void postAction(
+      { operation: "grant", targetUserId: grantUser.id, plan: grantPlan },
+      grantUser.id,
+    );
   }
 
   if (loading) {
@@ -222,7 +223,7 @@ function AdminPage() {
       label: "Active Pro",
       count: (summary?.activeWeekly ?? 0) + (summary?.activeMonthly ?? 0),
     },
-    { id: "expired", label: "Expired", count: undefined },
+    { id: "expired", label: "Expired", count: summary?.expiredSubscriptions },
     { id: "free", label: "Free", count: undefined },
   ];
 
@@ -278,6 +279,12 @@ function AdminPage() {
           </span>
           <strong>{summary?.activeMonthly ?? "—"}</strong>
         </article>
+        <article className="glass admin-metric">
+          <span>
+            <Clock3 size={16} /> Expired
+          </span>
+          <strong>{summary?.expiredSubscriptions ?? "—"}</strong>
+        </article>
       </section>
 
       <section className="admin-directory glass" aria-labelledby="directory-heading">
@@ -325,6 +332,9 @@ function AdminPage() {
                   <th>Member</th>
                   <th>Joined</th>
                   <th>Plan</th>
+                  <th>Status</th>
+                  <th>Approved at</th>
+                  <th>Expires</th>
                   <th>Journal trades</th>
                   <th>Current streak (UTC days)</th>
                   <th>Request note</th>
@@ -351,13 +361,24 @@ function AdminPage() {
                       </td>
                       <td>{formatDateOnly(member.createdAt)}</td>
                       <td>
+                        {member.currentPlan
+                          ? `${member.currentPlan === "weekly" ? "Weekly $4.99" : "Monthly $14.99"} Pro`
+                          : "—"}
+                      </td>
+                      <td>
                         <span className={`admin-state ${member.state}`}>
-                          {member.state === "active"
-                            ? `${member.currentPlan === "weekly" ? "Weekly" : "Monthly"} Pro`
-                            : member.state}
+                          {member.subscriptionStatus ?? member.state}
                         </span>
-                        {member.expiresAt && (
-                          <small>Until {formatDateOnly(member.expiresAt)}</small>
+                      </td>
+                      <td>{formatDate(member.approvedAt)}</td>
+                      <td>
+                        {member.expiresAt ? (
+                          <>
+                            <span>{formatDate(member.expiresAt)}</span>
+                            <small>{formatRemainingDays(member.expiresAt)}</small>
+                          </>
+                        ) : (
+                          "—"
                         )}
                       </td>
                       <td>{member.tradeCount ?? 0}</td>
@@ -387,8 +408,10 @@ function AdminPage() {
                                 )
                               }
                               aria-label={`Approve ${pendingRequest.plan} request for ${member.email}`}
+                              aria-busy={workingId === pendingRequest.id}
                             >
-                              <Check size={15} /> Approve
+                              <Check size={15} />
+                              {workingId === pendingRequest.id ? "Saving…" : "Approve"}
                             </button>
                             <button
                               type="button"
@@ -513,55 +536,10 @@ function AdminPage() {
                 <option value="monthly">Monthly Pro · $14.99</option>
               </select>
             </label>
-            <fieldset className="admin-expiry-modes">
-              <legend>Expiry</legend>
-              <label>
-                <input
-                  type="radio"
-                  name="expiry-mode"
-                  value="days"
-                  checked={expiryMode === "days"}
-                  onChange={() => setExpiryMode("days")}
-                />{" "}
-                Number of days
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="expiry-mode"
-                  value="date"
-                  checked={expiryMode === "date"}
-                  onChange={() => setExpiryMode("date")}
-                />{" "}
-                Exact date
-              </label>
-            </fieldset>
-            {expiryMode === "days" ? (
-              <label>
-                Access duration (1–3650 days)
-                <input
-                  type="number"
-                  min="1"
-                  max="3650"
-                  required
-                  value={grantDays}
-                  onChange={(event) => setGrantDays(event.target.value)}
-                />
-              </label>
-            ) : (
-              <label>
-                Access through
-                <input
-                  type="date"
-                  required
-                  value={expiryDate}
-                  onChange={(event) => setExpiryDate(event.target.value)}
-                />
-              </label>
-            )}
             <p className="admin-modal-note">
-              Granting replaces any current active pass. The change and expiry are recorded in the
-              admin audit log.
+              Weekly access lasts 7 days and Monthly Pro lasts 30 days. If this member already has
+              active access, the new period extends from the later of now or their current expiry.
+              The change and expiry are recorded in the admin audit log.
             </p>
             <div className="admin-modal-actions">
               <button type="button" className="secondary-button" onClick={() => setGrantUser(null)}>
