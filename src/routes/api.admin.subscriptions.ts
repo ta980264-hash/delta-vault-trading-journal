@@ -7,16 +7,12 @@ const actionSchema = z
     operation: z.enum(["grant", "approve", "revoke", "reject"]),
     targetUserId: z.string().uuid(),
     plan: z.enum(["weekly", "monthly"]).optional(),
-    days: z.number().int().min(1).max(3650).optional(),
-    expiresAt: z.iso.datetime().optional(),
     subscriptionId: z.string().uuid().optional(),
   })
   .strict()
   .superRefine((input, context) => {
     if (input.operation === "grant") {
-      if (!input.plan || (input.days === undefined) === (input.expiresAt === undefined)) {
-        context.addIssue({ code: "custom", message: "Choose a plan and one expiry option." });
-      }
+      if (!input.plan) context.addIssue({ code: "custom", message: "Choose a plan." });
     } else if (input.operation === "approve") {
       if (!input.plan || !input.subscriptionId) {
         context.addIssue({ code: "custom", message: "A plan and pending request are required." });
@@ -36,6 +32,7 @@ type SubscriptionRecord = {
   created_at: string;
   starts_at: string | null;
   expires_at: string | null;
+  reviewed_at: string | null;
 };
 
 type JournalRecord = { user_id: string; traded_at: string };
@@ -75,7 +72,7 @@ export const Route = createFileRoute("/api/admin/subscriptions")({
           const { data, error } = await database
             .from("subscriptions")
             .select(
-              "id,user_id,plan,status,price_cents,request_note,created_at,starts_at,expires_at",
+              "id,user_id,plan,status,price_cents,request_note,created_at,starts_at,expires_at,reviewed_at",
             )
             .order("created_at", { ascending: false })
             .range(from, from + 999);
@@ -158,8 +155,16 @@ export const Route = createFileRoute("/api/admin/subscriptions")({
             email: authUser.email ?? "Unlisted account",
             createdAt: authUser.created_at,
             state,
-            currentPlan: active?.plan ?? null,
-            expiresAt: active?.expires_at ?? null,
+            currentPlan: active?.plan ?? expired?.plan ?? null,
+            subscriptionStatus: active
+              ? "active"
+              : pending.length
+                ? "pending"
+                : expired?.status === "active"
+                  ? "expired"
+                  : (expired?.status ?? null),
+            approvedAt: (active ?? expired)?.reviewed_at ?? null,
+            expiresAt: (active ?? expired)?.expires_at ?? null,
             tradeCount: journal?.count ?? 0,
             currentStreak: journal ? currentUtcStreak(journal.days) : 0,
             telegramNote: latestNote,
@@ -167,16 +172,31 @@ export const Route = createFileRoute("/api/admin/subscriptions")({
           };
         });
 
-        const activeUsers = users.filter((user) => user.state === "active");
-        const pendingCount = users.reduce((total, user) => total + user.pendingRequests.length, 0);
+        const activeRecords = subscriptionRecords.filter(
+          (record) =>
+            record.status === "active" &&
+            record.expires_at !== null &&
+            Date.parse(record.expires_at) > now,
+        );
+        const pendingCount = subscriptionRecords.filter(
+          (record) => record.status === "pending",
+        ).length;
+        const expiredCount = subscriptionRecords.filter(
+          (record) =>
+            record.status === "expired" ||
+            (record.status === "active" &&
+              record.expires_at !== null &&
+              Date.parse(record.expires_at) <= now),
+        ).length;
         return noStoreJson({
           users,
           auditLogs: auditLogs ?? [],
           summary: {
             totalUsers: users.length,
-            activeWeekly: activeUsers.filter((user) => user.currentPlan === "weekly").length,
-            activeMonthly: activeUsers.filter((user) => user.currentPlan === "monthly").length,
+            activeWeekly: activeRecords.filter((record) => record.plan === "weekly").length,
+            activeMonthly: activeRecords.filter((record) => record.plan === "monthly").length,
             pendingRequests: pendingCount,
+            expiredSubscriptions: expiredCount,
           },
         });
       },
@@ -193,6 +213,8 @@ export const Route = createFileRoute("/api/admin/subscriptions")({
           return noStoreJson({ error: "Invalid subscription action." }, 400);
         }
 
+        // The verified admin session is checked here and again in Postgres by admin_manage_subscription;
+        // the RPC only accepts the confirmed acagaming75@gmail.com identity, not client-supplied approval state.
         const { data, error } = await authorization.admin.database.rpc(
           "admin_manage_subscription",
           {
@@ -200,23 +222,24 @@ export const Route = createFileRoute("/api/admin/subscriptions")({
             p_target_user_id: input.targetUserId,
             p_operation: input.operation,
             p_plan: input.plan ?? null,
-            p_days: input.days ?? null,
-            p_expires_at: input.expiresAt ?? null,
+            p_days:
+              input.operation === "grant" || input.operation === "approve"
+                ? input.plan === "weekly"
+                  ? 7
+                  : 30
+                : null,
+            p_expires_at: null,
             p_subscription_id: input.subscriptionId ?? null,
           },
         );
         if (error) {
           const message = error.message.toLowerCase();
-          if (message.includes("not found") || message.includes("no active subscription")) {
-            return noStoreJson(
-              { error: "The account or subscription changed. Refresh and try again." },
-              409,
-            );
-          }
-          if (message.includes("invalid") || message.includes("must be between")) {
-            return noStoreJson({ error: "Check the plan and expiry values and try again." }, 400);
-          }
-          return noStoreJson({ error: "The subscription could not be updated." }, 500);
+          const status = message.includes("not found")
+            ? 409
+            : message.includes("invalid")
+              ? 400
+              : 500;
+          return noStoreJson({ error: error.message }, status);
         }
         return noStoreJson({ result: data });
       },

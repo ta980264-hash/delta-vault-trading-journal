@@ -296,7 +296,14 @@ function SubscriptionStatus({
     return (
       <span className="subscription-status active">
         {planLabel(active.plan)} · Active until{" "}
-        {new Date(active.expires_at!).toLocaleDateString("en-CA")}
+        {new Date(active.expires_at!).toLocaleString(undefined, {
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+          timeZoneName: "short",
+        })}
       </span>
     );
   }
