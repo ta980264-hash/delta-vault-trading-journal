@@ -4338,3 +4338,110 @@ blockquote {
     width: 100%;
   }
 }
+.admin-member-cards {
+  display: none;
+}
+.admin-data-note {
+  display: block;
+}
+.admin-data-note summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.admin-data-note p {
+  margin: 8px 0 0;
+}
+@media (max-width: 760px) {
+  .admin-table-wrap {
+    display: none;
+  }
+  .admin-member-cards {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .admin-member-card {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 13px;
+    padding: 14px;
+  }
+  .admin-member-card-heading {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .admin-member-card-identity {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .admin-member-card-identity > strong {
+    overflow-wrap: anywhere;
+    font-size: 13px;
+  }
+  .admin-member-card-identity .admin-copy-id {
+    font-size: 10px;
+  }
+  .admin-member-card-facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .admin-member-card-facts > div {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .admin-member-card-facts span {
+    color: var(--muted-foreground);
+    font-size: 10px;
+  }
+  .admin-member-card-facts strong {
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    font-weight: 550;
+  }
+  .admin-member-card-note {
+    margin: 0;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .admin-member-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .admin-member-card-actions button {
+    display: inline-flex;
+    min-height: 40px;
+    flex: 1 1 105px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 10px;
+    border: 1px solid var(--foreground);
+    border-radius: 6px;
+    background: var(--foreground);
+    color: var(--background);
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+  }
+  .admin-member-card-actions button.admin-card-secondary {
+    border-color: var(--border);
+    background: transparent;
+    color: var(--foreground);
+  }
+  .admin-member-card-actions button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
