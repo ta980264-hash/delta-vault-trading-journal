@@ -9,7 +9,7 @@ export const Route = createFileRoute("/account")({
       { title: "Account — DELTA VAULT" },
       {
         name: "description",
-        content: "Sign in, verify your email, and manage your DELTA VAULT access.",
+        content: "Sign in and manage your DELTA VAULT account and subscription access.",
       },
     ],
   }),
@@ -37,8 +37,8 @@ function AccountPage() {
           </div>
           <AccountStatusCard />
           <p>
-            Journal, the basic dashboard, and the live session clock stay free. Scanner, market
-            news, and insights require an active pass.
+            Journal and the basic dashboard stay free. Scanner, market news, and the 7-Day Mentor
+            Psychology Review require an active pass.
           </p>
           <Paywall compact />
         </section>

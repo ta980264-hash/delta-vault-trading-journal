@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 
 const ADMIN_EMAIL = "acagaming75@gmail.com";
+export const ADMIN_SESSION_COOKIE = "dv-admin-session";
 type AuthenticatedAdmin = { user: User; database: SupabaseClient };
 type AuthResult = { admin: AuthenticatedAdmin } | { response: Response };
 
@@ -15,18 +16,17 @@ function noStoreJson(body: unknown, status = 200): Response {
   });
 }
 
-export async function requireSubscriptionAdmin(request: Request): Promise<AuthResult> {
+export async function verifySubscriptionAdminToken(
+  token: string | undefined,
+): Promise<{ user: User } | { response: Response }> {
+  if (!token) return { response: noStoreJson({ error: "Sign in to continue." }, 401) };
   const url = serverEnv("SUPABASE_URL") ?? serverEnv("NEXT_PUBLIC_SUPABASE_URL");
   const publicKey =
     serverEnv("SUPABASE_PUBLISHABLE_KEY") ??
     serverEnv("SUPABASE_ANON_KEY") ??
     serverEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY") ??
     serverEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY");
-  const serviceKey = serverEnv("SUPABASE_SECRET_KEY") ?? serverEnv("SUPABASE_SERVICE_ROLE_KEY");
-  const token = request.headers.get("authorization")?.match(/^Bearer\s+([^\s]+)$/i)?.[1];
-
-  if (!token) return { response: noStoreJson({ error: "Sign in to continue." }, 401) };
-  if (!url || !publicKey || !serviceKey) {
+  if (!url || !publicKey) {
     return { response: noStoreJson({ error: "Admin service is temporarily unavailable." }, 503) };
   }
 
@@ -39,11 +39,23 @@ export async function requireSubscriptionAdmin(request: Request): Promise<AuthRe
   if (data.user.email?.toLowerCase() !== ADMIN_EMAIL || !data.user.email_confirmed_at) {
     return { response: noStoreJson({ error: "Forbidden." }, 403) };
   }
+  return { user: data.user };
+}
 
+export async function requireSubscriptionAdmin(request: Request): Promise<AuthResult> {
+  const token = request.headers.get("authorization")?.match(/^Bearer\s+([^\s]+)$/i)?.[1];
+  const identity = await verifySubscriptionAdminToken(token);
+  if ("response" in identity) return identity;
+
+  const url = serverEnv("SUPABASE_URL") ?? serverEnv("NEXT_PUBLIC_SUPABASE_URL");
+  const serviceKey = serverEnv("SUPABASE_SECRET_KEY") ?? serverEnv("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !serviceKey) {
+    return { response: noStoreJson({ error: "Admin service is temporarily unavailable." }, 503) };
+  }
   const database = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
-  return { admin: { user: data.user, database } };
+  return { admin: { user: identity.user, database } };
 }
 
 export async function requireActiveSubscriber(

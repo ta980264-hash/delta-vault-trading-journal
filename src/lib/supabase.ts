@@ -24,10 +24,27 @@ export type SubscriptionRow = {
   plan: "weekly" | "monthly";
   status: "pending" | "active" | "rejected" | "revoked" | "expired";
   price_cents: number;
+  request_note: string | null;
   starts_at: string | null;
   expires_at: string | null;
   reviewed_at: string | null;
   reviewed_by: string | null;
+  created_at: string;
+};
+
+export type JournalTradeRow = {
+  id: string;
+  user_id: string;
+  instrument: "XAUUSD" | "EURUSD" | "GBPUSD" | "USDJPY";
+  direction: "Buy" | "Sell";
+  outcome: "Win" | "Loss" | "Break-even";
+  pnl_usd: number;
+  risk_percent: number;
+  risk_reward: number | null;
+  emotion: string;
+  setup_rating: string;
+  reflection: string;
+  traded_at: string;
   created_at: string;
 };
 
@@ -44,16 +61,29 @@ type Database = {
         Row: SubscriptionRow;
         Insert: Omit<
           SubscriptionRow,
-          "id" | "created_at" | "starts_at" | "expires_at" | "reviewed_at" | "reviewed_by"
+          | "id"
+          | "created_at"
+          | "starts_at"
+          | "expires_at"
+          | "reviewed_at"
+          | "reviewed_by"
+          | "request_note"
         > & {
           id?: string;
           created_at?: string;
+          request_note?: string | null;
           starts_at?: string | null;
           expires_at?: string | null;
           reviewed_at?: string | null;
           reviewed_by?: string | null;
         };
         Update: Partial<Omit<SubscriptionRow, "id" | "user_id" | "created_at">>;
+        Relationships: [];
+      };
+      journal_trades: {
+        Row: JournalTradeRow;
+        Insert: Omit<JournalTradeRow, "created_at"> & { created_at?: string };
+        Update: Partial<Omit<JournalTradeRow, "id" | "user_id" | "created_at">>;
         Relationships: [];
       };
       profiles: {
@@ -99,12 +129,6 @@ export async function getVaultAccessToken(): Promise<string | null> {
   const { data, error } = await client.auth.getSession();
   if (error) return null;
   return data.session?.access_token ?? null;
-}
-
-export function getSupabaseEmailRedirectUrl(): string {
-  return (
-    publicEnv.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ?? `${window.location.origin}/auth/callback`
-  );
 }
 
 export type ScannerSignalRow = SignalRow;

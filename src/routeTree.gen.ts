@@ -21,9 +21,10 @@ import { Route as ApiFearGreedRouteImport } from './routes/api.fear-greed'
 import { Route as ApiGoldPriceRouteImport } from './routes/api.gold-price'
 import { Route as ApiMarketCandlesRouteImport } from './routes/api.market-candles'
 import { Route as ApiNewsRouteImport } from './routes/api.news'
-import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as ApiAdminActionRouteImport } from './routes/api.admin.action'
 import { Route as ApiAdminRequestsRouteImport } from './routes/api.admin.requests'
+import { Route as ApiAdminSessionRouteImport } from './routes/api.admin.session'
+import { Route as ApiAdminSubscriptionsRouteImport } from './routes/api.admin.subscriptions'
 import { Route as ApiScannerAnalyzeRouteImport } from './routes/api.scanner.analyze'
 
 const IndexRoute = IndexRouteImport.update({
@@ -86,11 +87,6 @@ const ApiNewsRoute = ApiNewsRouteImport.update({
   path: '/api/news',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthCallbackRoute = AuthCallbackRouteImport.update({
-  id: '/auth/callback',
-  path: '/auth/callback',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiAdminActionRoute = ApiAdminActionRouteImport.update({
   id: '/api/admin/action',
   path: '/api/admin/action',
@@ -99,6 +95,16 @@ const ApiAdminActionRoute = ApiAdminActionRouteImport.update({
 const ApiAdminRequestsRoute = ApiAdminRequestsRouteImport.update({
   id: '/api/admin/requests',
   path: '/api/admin/requests',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminSessionRoute = ApiAdminSessionRouteImport.update({
+  id: '/api/admin/session',
+  path: '/api/admin/session',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminSubscriptionsRoute = ApiAdminSubscriptionsRouteImport.update({
+  id: '/api/admin/subscriptions',
+  path: '/api/admin/subscriptions',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiScannerAnalyzeRoute = ApiScannerAnalyzeRouteImport.update({
@@ -120,9 +126,10 @@ export interface FileRoutesByFullPath {
   '/api/gold-price': typeof ApiGoldPriceRoute
   '/api/market-candles': typeof ApiMarketCandlesRoute
   '/api/news': typeof ApiNewsRoute
-  '/auth/callback': typeof AuthCallbackRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
+  '/api/admin/session': typeof ApiAdminSessionRoute
+  '/api/admin/subscriptions': typeof ApiAdminSubscriptionsRoute
   '/api/scanner/analyze': typeof ApiScannerAnalyzeRoute
 }
 export interface FileRoutesByTo {
@@ -138,9 +145,10 @@ export interface FileRoutesByTo {
   '/api/gold-price': typeof ApiGoldPriceRoute
   '/api/market-candles': typeof ApiMarketCandlesRoute
   '/api/news': typeof ApiNewsRoute
-  '/auth/callback': typeof AuthCallbackRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
+  '/api/admin/session': typeof ApiAdminSessionRoute
+  '/api/admin/subscriptions': typeof ApiAdminSubscriptionsRoute
   '/api/scanner/analyze': typeof ApiScannerAnalyzeRoute
 }
 export interface FileRoutesById {
@@ -157,9 +165,10 @@ export interface FileRoutesById {
   '/api/gold-price': typeof ApiGoldPriceRoute
   '/api/market-candles': typeof ApiMarketCandlesRoute
   '/api/news': typeof ApiNewsRoute
-  '/auth/callback': typeof AuthCallbackRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
+  '/api/admin/session': typeof ApiAdminSessionRoute
+  '/api/admin/subscriptions': typeof ApiAdminSubscriptionsRoute
   '/api/scanner/analyze': typeof ApiScannerAnalyzeRoute
 }
 export interface FileRouteTypes {
@@ -177,9 +186,10 @@ export interface FileRouteTypes {
     | '/api/gold-price'
     | '/api/market-candles'
     | '/api/news'
-    | '/auth/callback'
     | '/api/admin/action'
     | '/api/admin/requests'
+    | '/api/admin/session'
+    | '/api/admin/subscriptions'
     | '/api/scanner/analyze'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -195,9 +205,10 @@ export interface FileRouteTypes {
     | '/api/gold-price'
     | '/api/market-candles'
     | '/api/news'
-    | '/auth/callback'
     | '/api/admin/action'
     | '/api/admin/requests'
+    | '/api/admin/session'
+    | '/api/admin/subscriptions'
     | '/api/scanner/analyze'
   id:
     | '__root__'
@@ -213,9 +224,10 @@ export interface FileRouteTypes {
     | '/api/gold-price'
     | '/api/market-candles'
     | '/api/news'
-    | '/auth/callback'
     | '/api/admin/action'
     | '/api/admin/requests'
+    | '/api/admin/session'
+    | '/api/admin/subscriptions'
     | '/api/scanner/analyze'
   fileRoutesById: FileRoutesById
 }
@@ -232,9 +244,10 @@ export interface RootRouteChildren {
   ApiGoldPriceRoute: typeof ApiGoldPriceRoute
   ApiMarketCandlesRoute: typeof ApiMarketCandlesRoute
   ApiNewsRoute: typeof ApiNewsRoute
-  AuthCallbackRoute: typeof AuthCallbackRoute
   ApiAdminActionRoute: typeof ApiAdminActionRoute
   ApiAdminRequestsRoute: typeof ApiAdminRequestsRoute
+  ApiAdminSessionRoute: typeof ApiAdminSessionRoute
+  ApiAdminSubscriptionsRoute: typeof ApiAdminSubscriptionsRoute
   ApiScannerAnalyzeRoute: typeof ApiScannerAnalyzeRoute
 }
 
@@ -324,13 +337,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiNewsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/auth/callback': {
-      id: '/auth/callback'
-      path: '/auth/callback'
-      fullPath: '/auth/callback'
-      preLoaderRoute: typeof AuthCallbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/admin/action': {
       id: '/api/admin/action'
       path: '/api/admin/action'
@@ -343,6 +349,20 @@ declare module '@tanstack/react-router' {
       path: '/api/admin/requests'
       fullPath: '/api/admin/requests'
       preLoaderRoute: typeof ApiAdminRequestsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/session': {
+      id: '/api/admin/session'
+      path: '/api/admin/session'
+      fullPath: '/api/admin/session'
+      preLoaderRoute: typeof ApiAdminSessionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/subscriptions': {
+      id: '/api/admin/subscriptions'
+      path: '/api/admin/subscriptions'
+      fullPath: '/api/admin/subscriptions'
+      preLoaderRoute: typeof ApiAdminSubscriptionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/scanner/analyze': {
@@ -368,9 +388,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiGoldPriceRoute: ApiGoldPriceRoute,
   ApiMarketCandlesRoute: ApiMarketCandlesRoute,
   ApiNewsRoute: ApiNewsRoute,
-  AuthCallbackRoute: AuthCallbackRoute,
   ApiAdminActionRoute: ApiAdminActionRoute,
   ApiAdminRequestsRoute: ApiAdminRequestsRoute,
+  ApiAdminSessionRoute: ApiAdminSessionRoute,
+  ApiAdminSubscriptionsRoute: ApiAdminSubscriptionsRoute,
   ApiScannerAnalyzeRoute: ApiScannerAnalyzeRoute,
 }
 export const routeTree = rootRouteImport

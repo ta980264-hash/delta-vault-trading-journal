@@ -28,8 +28,25 @@ const navigation = [
   { to: "/news", label: "News", icon: Newspaper },
   { to: "/scanner", label: "Scanner", icon: ScanLine },
   { to: "/journal", label: "Journal", icon: BookOpen },
-  { to: "/insights", label: "Insights", icon: Brain },
+  { to: "/insights", label: "Account", icon: UserRound },
 ] as const;
+
+const brandLogoUrl =
+  (import.meta.env as ImportMetaEnv & { readonly NEXT_PUBLIC_DELTA_VAULT_LOGO_URL?: string })
+    .NEXT_PUBLIC_DELTA_VAULT_LOGO_URL ??
+  "https://hebbkx1anhila5yf.public.blob.vercel-storage.com/1797431688938.png-yVRAQrsb90f57CnKfGwdsmeITnjrwl.webp";
+
+export function VaultBrand({ className = "" }: { className?: string }) {
+  return (
+    <Link to="/" className={`brand ${className}`.trim()} aria-label="DELTA VAULT home">
+      <img className="brand-mark" src={brandLogoUrl} width={48} height={48} alt="" />
+      <span>
+        DELTA<span className="brand-light">VAULT</span>
+        <small>YOUR EDGE. PROTECTED.</small>
+      </span>
+    </Link>
+  );
+}
 
 export function VaultShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -43,34 +60,7 @@ export function VaultShell({ children }: { children: ReactNode }) {
     <div className="vault-app" data-ready={hydrated ? "true" : "false"}>
       <header className="topbar">
         <div className="topbar-inner">
-          <Link to="/" className="brand" aria-label="DELTA VAULT home">
-            <svg
-              className="brand-mark"
-              viewBox="0 0 48 48"
-              role="img"
-              aria-label="Delta Vault emblem"
-            >
-              <path
-                d="M24 3.5 44 42H4L24 3.5Z"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinejoin="round"
-              />
-              <circle cx="24" cy="25" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
-              <circle cx="24" cy="25" r="3" fill="none" stroke="currentColor" strokeWidth="1.5" />
-              <path
-                d="M24 14v3M24 33v3M13 25h3M32 25h3"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-            </svg>
-            <span>
-              DELTA<span className="brand-light">VAULT</span>
-              <small>YOUR EDGE. PROTECTED.</small>
-            </span>
-          </Link>
+          <VaultBrand />
           <nav className="desktop-nav" aria-label="Main navigation">
             {navigation.map(({ to, label, icon: Icon }) => (
               <Link key={to} to={to} className={pathname === to ? "nav-link active" : "nav-link"}>
@@ -118,7 +108,7 @@ export function VaultShell({ children }: { children: ReactNode }) {
             <p>No journal entries yet. Log a trade to see your activity here.</p>
           ) : (
             <p>
-              <ShieldCheck size={17} className="text-success" /> {trades.length} trade
+              <ShieldCheck size={17} className="text-muted-foreground" /> {trades.length} trade
               {trades.length === 1 ? "" : "s"} saved in this browser.
             </p>
           )}
@@ -269,8 +259,8 @@ export function PsychologyCard({ expanded = false }: { expanded?: boolean }) {
           Descriptive journal statistics, not AI analysis or trading advice.
         </p>
       ) : (
-        <Link to="/insights" className="text-link">
-          Explore your journal patterns <ArrowUpRight size={15} />
+        <Link to="/journal" className="text-link">
+          Open your journal <ArrowUpRight size={15} />
         </Link>
       )}
     </section>

@@ -27,7 +27,7 @@ export const Route = createFileRoute("/api/admin/action")({
 
         const { data: existing, error: readError } = await authorization.admin.database
           .from("subscriptions")
-          .select("id,plan,status")
+          .select("id,user_id,plan,status")
           .eq("id", input.subscriptionId)
           .maybeSingle();
         if (readError) return noStoreJson({ error: "Could not load this request." }, 500);
@@ -41,6 +41,7 @@ export const Route = createFileRoute("/api/admin/action")({
             400,
           );
         }
+        const operation = isApproval ? "approve" : input.action;
         const expectedStatus = input.action === "revoke" ? "active" : "pending";
         if (existing.status !== expectedStatus) {
           return noStoreJson(
@@ -49,36 +50,26 @@ export const Route = createFileRoute("/api/admin/action")({
           );
         }
 
-        const now = new Date();
-        const update = isApproval
-          ? {
-              status: "active" as const,
-              starts_at: now.toISOString(),
-              expires_at: new Date(
-                now.getTime() + (expectedPlan === "weekly" ? 7 : 30) * 86_400_000,
-              ).toISOString(),
-              reviewed_at: now.toISOString(),
-              reviewed_by: authorization.admin.user.id,
-            }
-          : {
-              status: input.action === "revoke" ? ("revoked" as const) : ("rejected" as const),
-              reviewed_at: now.toISOString(),
-              reviewed_by: authorization.admin.user.id,
-            };
-        const { data: updated, error: updateError } = await authorization.admin.database
-          .from("subscriptions")
-          .update(update)
-          .eq("id", input.subscriptionId)
-          .eq("status", expectedStatus)
-          .select("id,status,starts_at,expires_at")
-          .maybeSingle();
-        if (updateError) return noStoreJson({ error: "Could not update this request." }, 500);
-        if (!updated)
-          return noStoreJson(
-            { error: "This request was updated elsewhere. Refresh and try again." },
-            409,
-          );
-        return noStoreJson({ request: updated });
+        const { data, error } = await authorization.admin.database.rpc(
+          "admin_manage_subscription",
+          {
+            p_admin_user_id: authorization.admin.user.id,
+            p_target_user_id: existing.user_id,
+            p_operation: operation,
+            p_plan: existing.plan,
+            p_days: null,
+            p_expires_at: null,
+            p_subscription_id: existing.id,
+          },
+        );
+        if (error) {
+          const message = error.message.toLowerCase();
+          if (message.includes("not found") || message.includes("no active subscription")) {
+            return noStoreJson({ error: "This request changed. Refresh and try again." }, 409);
+          }
+          return noStoreJson({ error: "Could not update this request." }, 500);
+        }
+        return noStoreJson({ request: data });
       },
     },
   },
