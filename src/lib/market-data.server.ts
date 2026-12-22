@@ -10,15 +10,28 @@ const timeframeSettings: Record<
   "1D": { range: "6mo", interval: "1d", seconds: 86_400 },
 };
 
-export async function fetchGoldCandles(timeframe: ScannerTimeframe): Promise<MarketCandle[]> {
+export async function fetchGoldCandles(
+  timeframe: ScannerTimeframe,
+  requestSignal?: AbortSignal,
+): Promise<MarketCandle[]> {
   const selected = timeframeSettings[timeframe];
   const url = new URL("https://query1.finance.yahoo.com/v8/finance/chart/GC=F");
   url.searchParams.set("range", selected.range);
   url.searchParams.set("interval", selected.interval);
-  const response = await fetch(url, {
-    headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0 DeltaVault/1.0" },
-    signal: AbortSignal.timeout(8000),
-  });
+  const feedTimeout = AbortSignal.timeout(8000);
+  const signal = requestSignal ? AbortSignal.any([requestSignal, feedTimeout]) : feedTimeout;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0 DeltaVault/1.0" },
+      signal,
+    });
+  } catch (error) {
+    if (requestSignal?.aborted) throw error;
+    if (feedTimeout.aborted || (error instanceof Error && error.name === "TimeoutError"))
+      throw new Error("OHLCV feed timeout.");
+    throw new Error("OHLCV feed unavailable.");
+  }
   if (!response.ok) throw new Error("Market data source is unavailable.");
   const payload = (await response.json()) as {
     chart?: {
