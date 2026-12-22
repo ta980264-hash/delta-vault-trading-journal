@@ -26,9 +26,22 @@ import { getMarketSession } from "@/lib/market-session";
 
 const supabase = getSupabaseClient();
 
-type ScanResponse = ScannerAnalysis & { mode: "automated" | "screenshot" };
+type ScanResponse = ScannerAnalysis & { mode: "automated" | "screenshot"; attemptId?: string };
 type ScannerMode = "automated" | "screenshot";
 type SignalOutcome = ScannerSignalRow["outcome"];
+type SubscriptionStatus = {
+  active: boolean;
+  status: string;
+  plan: string | null;
+  expiresAt: string | null;
+};
+type ScanAttempt = {
+  attemptId: string;
+  mode: ScannerMode;
+  startedAt: string;
+  state: "running" | "completed" | "blocked" | "failed";
+  message: string;
+};
 
 const money = (value: number | null | undefined) =>
   typeof value === "number"
@@ -66,6 +79,7 @@ export function ScannerConsole() {
   const [fileError, setFileError] = useState("");
   const [saveError, setSaveError] = useState("");
   const [savedResultAt, setSavedResultAt] = useState<string | null>(null);
+  const [lastAttempt, setLastAttempt] = useState<ScanAttempt | null>(null);
   const [autoEnabled, setAutoEnabled] = useState(true);
   const lastAutoWindow = useRef("");
 
@@ -89,6 +103,7 @@ export function ScannerConsole() {
       setAuthError("");
       setAuthMessage("");
       void queryClient.invalidateQueries({ queryKey: ["scanner-signals"] });
+      void queryClient.invalidateQueries({ queryKey: ["scanner-subscription-status"] });
     });
     return () => {
       active = false;
@@ -122,6 +137,34 @@ export function ScannerConsole() {
     },
   });
 
+  const subscriptionStatusQuery = useQuery({
+    queryKey: ["scanner-subscription-status", session?.user.id],
+    enabled: Boolean(session?.user.id && supabase),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: "always",
+    refetchInterval: 30_000,
+    queryFn: async (): Promise<SubscriptionStatus> => {
+      if (!supabase) throw new Error("Supabase client settings are unavailable.");
+      const { data } = await supabase.auth.getSession();
+      const accessToken = data.session?.access_token;
+      if (!accessToken) throw new Error("Sign in again to check scanner access.");
+      const response = await fetch("/api/scanner/analyze", {
+        cache: "no-store",
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(6_000),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        subscription?: SubscriptionStatus;
+        error?: string;
+      };
+      if (!response.ok || !payload.subscription)
+        throw new Error(payload.error ?? "Subscription status is unavailable.");
+      return payload.subscription;
+    },
+  });
+
   const scanMutation = useMutation({
     mutationFn: async ({
       scanMode,
@@ -130,6 +173,7 @@ export function ScannerConsole() {
       selectedSession,
       screenshot,
       selectedCvdBias,
+      attemptId,
     }: {
       scanMode: ScannerMode;
       plan?: { entry: number; stopLoss: number; takeProfit: number };
@@ -137,6 +181,7 @@ export function ScannerConsole() {
       selectedSession?: string;
       screenshot?: File;
       selectedCvdBias?: "bullish" | "bearish" | "neutral";
+      attemptId: string;
     }) => {
       if (!supabase) throw new Error("Scanner storage is not configured.");
       const { data: authData } = await supabase.auth.getSession();
@@ -154,20 +199,69 @@ export function ScannerConsole() {
         }),
       );
       if (screenshot) form.set("image", screenshot, screenshot.name);
-      const response = await fetch("/api/scanner/analyze", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${accessToken}` },
-        body: form,
-      });
-      const payload = (await response.json()) as ScanResponse | { error?: string };
-      const responseError = "error" in payload ? payload.error : undefined;
-      if (!response.ok || responseError)
-        throw new Error(responseError || "The scan could not be completed.");
-      return payload as ScanResponse;
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 12_000);
+      try {
+        const response = await fetch("/api/scanner/analyze", {
+          method: "POST",
+          cache: "no-store",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "X-Scanner-Attempt-Id": attemptId,
+          },
+          body: form,
+          signal: controller.signal,
+        });
+        const payload = (await response.json().catch(() => ({}))) as ScanResponse & {
+          error?: string;
+          reason?: string;
+          attemptId?: string;
+        };
+        if (!response.ok) {
+          const reason = payload.reason ?? "Scan request failed.";
+          const error = new Error(
+            payload.error ? `${reason} — ${payload.error}` : reason,
+          ) as Error & { attemptId?: string };
+          error.attemptId = payload.attemptId ?? attemptId;
+          throw error;
+        }
+        return payload as ScanResponse;
+      } catch (error) {
+        if (controller.signal.aborted) throw new Error("Scan request timed out after 12 seconds.");
+        throw error;
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
     },
-    onSuccess: () => {
+    onMutate: (variables) => {
+      setLastAttempt({
+        attemptId: variables.attemptId,
+        mode: variables.scanMode,
+        startedAt: new Date().toISOString(),
+        state: "running",
+        message: "Scan request is being checked against live access and data gates.",
+      });
+    },
+    onSuccess: (result, variables) => {
       setSaveError("");
       setSavedResultAt(null);
+      setLastAttempt({
+        attemptId: result.attemptId ?? variables.attemptId,
+        mode: variables.scanMode,
+        startedAt: result.checkedAt,
+        state: result.verdict === "WAIT" ? "blocked" : "completed",
+        message: result.reason,
+      });
+    },
+    onError: (error: Error & { attemptId?: string }, variables) => {
+      setLastAttempt({
+        attemptId: error.attemptId ?? variables.attemptId,
+        mode: variables.scanMode,
+        startedAt: new Date().toISOString(),
+        state: "failed",
+        message: error.message,
+      });
+      void queryClient.invalidateQueries({ queryKey: ["scanner-subscription-status"] });
     },
   });
 
@@ -205,17 +299,17 @@ export function ScannerConsole() {
   const scanPending = scanMutation.isPending;
 
   useEffect(() => {
-    if (!session || !autoEnabled) return;
+    if (!session || !autoEnabled || !subscriptionStatusQuery.data?.active) return;
     const timer = window.setInterval(() => {
       const now = new Date();
       if (now.getUTCMinutes() % 15 !== 0 || now.getUTCSeconds() > 15) return;
       const windowKey = new Date(Math.floor(now.getTime() / 900_000) * 900_000).toISOString();
       if (lastAutoWindow.current === windowKey || scanPending) return;
       lastAutoWindow.current = windowKey;
-      triggerScan({ scanMode: "automated" });
+      triggerScan({ scanMode: "automated", attemptId: crypto.randomUUID() });
     }, 5_000);
     return () => window.clearInterval(timer);
-  }, [session, autoEnabled, scanPending, triggerScan]);
+  }, [session, autoEnabled, scanPending, subscriptionStatusQuery.data?.active, triggerScan]);
 
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -310,9 +404,10 @@ export function ScannerConsole() {
         selectedSession: referenceSession,
         screenshot: file,
         selectedCvdBias: cvdBias,
+        attemptId: crypto.randomUUID(),
       });
     } else {
-      scanMutation.mutate({ scanMode });
+      scanMutation.mutate({ scanMode, attemptId: crypto.randomUUID() });
     }
   }
 
@@ -433,6 +528,18 @@ export function ScannerConsole() {
   const result = scanMutation.data;
   const rows = history.data ?? [];
   const overlayAnalysis = result ?? (rows[0]?.analysis as unknown as ScannerAnalysis | undefined);
+  const riskRewardPreview = (() => {
+    const entry = Number(levels.entry);
+    const stopLoss = Number(levels.stopLoss);
+    const takeProfit = Number(levels.takeProfit);
+    if (![entry, stopLoss, takeProfit].every((value) => Number.isFinite(value) && value > 0))
+      return null;
+    const directional =
+      (stopLoss < entry && takeProfit > entry) || (stopLoss > entry && takeProfit < entry);
+    const risk = Math.abs(entry - stopLoss);
+    const reward = Math.abs(takeProfit - entry);
+    return { ratio: directional && risk > 0 ? reward / risk : null, directional };
+  })();
 
   return (
     <div className="scanner-workspace">
@@ -464,6 +571,12 @@ export function ScannerConsole() {
           </button>
         </div>
       </section>
+
+      <SubscriptionStatusPanel
+        status={subscriptionStatusQuery.data}
+        loading={subscriptionStatusQuery.isLoading}
+        error={subscriptionStatusQuery.error}
+      />
 
       {overlayAnalysis && (
         <div className="scanner-chart-overlay-panel glass">
@@ -574,6 +687,32 @@ export function ScannerConsole() {
                       />
                     </label>
                   ))}
+                </div>
+                <div
+                  className={`scanner-rr-preview ${
+                    riskRewardPreview === null
+                      ? "pending"
+                      : riskRewardPreview.ratio !== null && riskRewardPreview.ratio >= 3
+                        ? "passed"
+                        : "failed"
+                  }`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <strong>
+                    {riskRewardPreview?.ratio !== null && riskRewardPreview?.ratio !== undefined
+                      ? `R:R 1:${riskRewardPreview.ratio.toFixed(1)}`
+                      : "R:R pending"}
+                  </strong>
+                  <span>
+                    {!riskRewardPreview
+                      ? "Enter entry, stop loss and take profit to check the 1:3 minimum."
+                      : !riskRewardPreview.directional
+                        ? "Stop loss and target must be on opposite sides of entry."
+                        : riskRewardPreview.ratio !== null && riskRewardPreview.ratio >= 3
+                          ? "Meets the minimum 1:3 reward-to-risk gate."
+                          : `Below the 1:3 minimum; the scan will be rejected by the R:R gate.`}
+                  </span>
                 </div>
                 <div className="scanner-context-grid">
                   <label>
@@ -732,6 +871,23 @@ export function ScannerConsole() {
                 <RefreshCw size={15} />
               </button>
             </div>
+            {lastAttempt && (
+              <div
+                className={`scanner-attempt-log ${lastAttempt.state}`}
+                role={lastAttempt.state === "failed" ? "alert" : "status"}
+                aria-live="polite"
+              >
+                <div className="scanner-attempt-heading">
+                  <strong>Latest attempt · {lastAttempt.state}</strong>
+                  <time dateTime={lastAttempt.startedAt}>{dateTime(lastAttempt.startedAt)}</time>
+                </div>
+                <p>{lastAttempt.message}</p>
+                <small>
+                  {lastAttempt.mode === "screenshot" ? "Screenshot levels" : "Automated"} · attempt{" "}
+                  {lastAttempt.attemptId}
+                </small>
+              </div>
+            )}
             {history.isLoading ? (
               <p className="scanner-empty">Loading saved signals…</p>
             ) : history.error ? (
@@ -751,7 +907,8 @@ export function ScannerConsole() {
               </div>
             ) : (
               <div className="scanner-empty">
-                No scans saved yet. Your first completed analysis will appear here.
+                No signals saved yet. Completed signals appear here; scan failures and blocked
+                attempts are shown above.
               </div>
             )}
           </section>
@@ -812,6 +969,72 @@ export function ScannerConsole() {
   );
 }
 
+function SubscriptionStatusPanel({
+  status,
+  loading,
+  error,
+}: {
+  status: SubscriptionStatus | undefined;
+  loading: boolean;
+  error: Error | null;
+}) {
+  const statusLabel = !status
+    ? null
+    : status.active
+      ? "Active"
+      : status.status === "pending"
+        ? "Pending"
+        : status.status === "expired"
+          ? "Expired / No active pass"
+          : status.status === "none"
+            ? "No active pass"
+            : `${status.status} / No active pass`;
+  const planLabel = status?.plan
+    ? status.plan === "weekly"
+      ? "Weekly pass"
+      : status.plan === "monthly"
+        ? "Monthly pass"
+        : status.plan
+    : null;
+  const expiryLabel = status?.expiresAt
+    ? `Expires ${new Date(status.expiresAt).toLocaleString([], {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: "UTC",
+      })} UTC`
+    : "No expiry on record";
+
+  return (
+    <section
+      className={`scanner-subscription-panel ${status?.active ? "active" : "blocked"}`}
+      role={error ? "alert" : "status"}
+      aria-live="polite"
+    >
+      <div className="scanner-subscription-copy">
+        <strong>Scanner subscription</strong>
+        <p>
+          {status?.active
+            ? "Your pass is approved. The scanner rechecks access on every request."
+            : "An active subscription is required to run a scan."}
+        </p>
+      </div>
+      {loading ? (
+        <p className="scanner-subscription-value">Checking current server status…</p>
+      ) : error ? (
+        <p className="scanner-subscription-value">Status unavailable: {error.message}</p>
+      ) : status ? (
+        <div className="scanner-subscription-value">
+          <strong>{[statusLabel, planLabel].filter(Boolean).join(" · ")}</strong>
+          <span>{expiryLabel}</span>
+        </div>
+      ) : null}
+      <small>
+        Verified from the live subscriptions table; this display is not the access control.
+      </small>
+    </section>
+  );
+}
+
 function SignalResultCard({
   result,
   onSave,
@@ -823,6 +1046,16 @@ function SignalResultCard({
   isSaving: boolean;
   isSaved: boolean;
 }) {
+  const failedDataGates = [
+    !result.checks.sessionOpen ? "session" : null,
+    !result.checks.dataFresh ? "OHLCV freshness" : null,
+    !result.checks.newsClear ? "USD news" : null,
+  ].filter((gate): gate is string => Boolean(gate));
+  const failedGates = [
+    ...(!result.checks.riskRewardValid ? ["R:R"] : []),
+    ...(failedDataGates.length ? ["data"] : []),
+  ];
+  if (result.verdict === "WAIT" && failedGates.length === 0) failedGates.push("CZT checklist");
   const checks = [
     ["Session open", result.checks.sessionOpen],
     ["Fresh candle", result.checks.dataFresh],
@@ -863,6 +1096,14 @@ function SignalResultCard({
         </div>
         <div>
           <p>{result.reason}</p>
+          {result.verdict === "WAIT" && (
+            <p className="scanner-decision-note" role="status">
+              <strong>
+                Rejected by {failedGates.join(" + ")} gate{failedGates.length > 1 ? "s" : ""}.
+              </strong>
+              {failedDataGates.length > 0 && ` Failed data checks: ${failedDataGates.join(", ")}.`}
+            </p>
+          )}
           {result.blockingReasons.length > 1 && (
             <ul className="scanner-blocking-reasons">
               {result.blockingReasons.map((reason) => (

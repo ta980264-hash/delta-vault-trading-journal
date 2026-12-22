@@ -1,6 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { noStoreJson, requireSubscriptionAdmin } from "@/lib/subscription-admin.server";
+import {
+  noStoreJson,
+  requireSubscriptionAdmin,
+  resolveScannerSubscriptionState,
+} from "@/lib/subscription-admin.server";
 
 const actionSchema = z
   .object({
@@ -126,6 +130,7 @@ export const Route = createFileRoute("/api/admin/subscriptions")({
         const now = Date.now();
         const users = authUsers.map((authUser) => {
           const records = recordsByUser.get(authUser.id) ?? [];
+          const subscriptionState = resolveScannerSubscriptionState(records, now);
           const active = records.find(
             (record) =>
               record.status === "active" &&
@@ -140,11 +145,11 @@ export const Route = createFileRoute("/api/admin/subscriptions")({
                 record.expires_at &&
                 Date.parse(record.expires_at) <= now),
           );
-          const state = active
+          const state = subscriptionState.active
             ? "active"
-            : pending.length
+            : subscriptionState.status === "pending"
               ? "pending"
-              : expired
+              : subscriptionState.status === "expired"
                 ? "expired"
                 : "free";
           const journal = journalByUser.get(authUser.id);
@@ -155,16 +160,11 @@ export const Route = createFileRoute("/api/admin/subscriptions")({
             email: authUser.email ?? "Unlisted account",
             createdAt: authUser.created_at,
             state,
-            currentPlan: active?.plan ?? expired?.plan ?? null,
-            subscriptionStatus: active
-              ? "active"
-              : pending.length
-                ? "pending"
-                : expired?.status === "active"
-                  ? "expired"
-                  : (expired?.status ?? null),
+            currentPlan: subscriptionState.plan,
+            subscriptionStatus:
+              subscriptionState.status === "none" ? null : subscriptionState.status,
             approvedAt: (active ?? expired)?.reviewed_at ?? null,
-            expiresAt: (active ?? expired)?.expires_at ?? null,
+            expiresAt: subscriptionState.expiresAt,
             tradeCount: journal?.count ?? 0,
             currentStreak: journal ? currentUtcStreak(journal.days) : 0,
             telegramNote: latestNote,

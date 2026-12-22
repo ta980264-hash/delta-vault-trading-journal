@@ -125,7 +125,7 @@ function parseCalendar(raw: unknown, now: Date): FeedItem[] {
   });
 }
 
-async function fetchNews(): Promise<NewsPayload> {
+async function fetchNews(requestSignal?: AbortSignal): Promise<NewsPayload> {
   const now = new Date();
   const sourceResponses = await Promise.allSettled(
     feedSources.map(async ({ name, url }) => {
@@ -134,7 +134,9 @@ async function fetchNews(): Promise<NewsPayload> {
           Accept: "application/rss+xml, application/xml, text/xml",
           "User-Agent": "DeltaVault/1.0",
         },
-        signal: AbortSignal.timeout(9000),
+        signal: requestSignal
+          ? AbortSignal.any([requestSignal, AbortSignal.timeout(9000)])
+          : AbortSignal.timeout(9000),
       });
       if (!response.ok) throw new Error(`${name} RSS returned ${response.status}`);
       return parseRss(await response.text(), name);
@@ -142,12 +144,18 @@ async function fetchNews(): Promise<NewsPayload> {
   );
   const calendarResponse = await fetch("https://nfs.faireconomy.media/ff_calendar_thisweek.json", {
     headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(9000),
-  }).catch(() => undefined);
+    signal: requestSignal
+      ? AbortSignal.any([requestSignal, AbortSignal.timeout(9000)])
+      : AbortSignal.timeout(9000),
+  }).catch((error: unknown) => {
+    if (requestSignal?.aborted) throw error;
+    return undefined;
+  });
   const headlines = sourceResponses.flatMap((result) =>
     result.status === "fulfilled" ? result.value : [],
   );
   const anyNewsFeedWorked = sourceResponses.some((result) => result.status === "fulfilled");
+  if (requestSignal?.aborted) throw new Error("News gate request timeout.");
   const calendarItems = calendarResponse?.ok
     ? parseCalendar(await calendarResponse.json().catch(() => []), now)
     : [];
@@ -160,15 +168,20 @@ async function fetchNews(): Promise<NewsPayload> {
   return { items, fetchedAt: now.toISOString() };
 }
 
-export async function getNewsPayload(): Promise<NewsPayload & { stale?: boolean }> {
+export async function getNewsPayload(
+  requestSignal?: AbortSignal,
+): Promise<NewsPayload & { stale?: boolean }> {
   if (cachedNews && cachedNews.expiresAt > Date.now()) return cachedNews.data;
   try {
-    const data = await fetchNews();
+    const data = await fetchNews(requestSignal);
     cachedNews = { expiresAt: Date.now() + CACHE_TTL_MS, data };
     return data;
-  } catch {
+  } catch (error) {
+    if (requestSignal?.aborted) throw new Error("News gate request timeout.");
     if (cachedNews) return { ...cachedNews.data, stale: true };
-    throw new Error("Live news is temporarily unavailable.");
+    throw new Error(
+      error instanceof Error ? error.message : "Live news is temporarily unavailable.",
+    );
   }
 }
 

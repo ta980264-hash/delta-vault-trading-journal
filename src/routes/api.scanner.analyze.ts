@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { analyzeCzt, type ScannerTimeframe } from "@/lib/scanner-analysis";
 import { getMarketSession } from "@/lib/market-session";
 import { fetchGoldCandles } from "@/lib/market-data.server";
+import { getScannerSubscriptionAccess } from "@/lib/subscription-admin.server";
 import { getNewsPayload } from "@/routes/api.news";
 
 const planSchema = z
@@ -32,63 +32,96 @@ const bodySchema = z
   })
   .strict();
 
-const env = import.meta.env as ImportMetaEnv & {
-  readonly NEXT_PUBLIC_SUPABASE_URL?: string;
-  readonly NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?: string;
+const noStoreHeaders = {
+  "Cache-Control": "private, no-store",
+  "X-Content-Type-Options": "nosniff",
 };
+
+function logScannerAttempt(
+  attemptId: string,
+  userId: string | undefined,
+  mode: string,
+  outcome: string,
+  reason: string,
+) {
+  console.info(
+    "[scanner-attempt]",
+    JSON.stringify({ attemptId, userId, mode, outcome, reason, at: new Date().toISOString() }),
+  );
+}
+
+function attemptResponse(
+  attemptId: string,
+  reason: string,
+  error: string,
+  status: number,
+  subscription?: unknown,
+) {
+  return Response.json(
+    { attemptId, reason, error, ...(subscription ? { subscription } : {}) },
+    { status, headers: noStoreHeaders },
+  );
+}
 
 export const Route = createFileRoute("/api/scanner/analyze")({
   server: {
     handlers: {
-      POST: async ({ request }) => {
-        const authorization = request.headers.get("authorization") ?? "";
-        const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-        if (!token || !env.NEXT_PUBLIC_SUPABASE_URL || !env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
-          return Response.json(
-            { error: "Sign in to run a scan." },
-            { status: 401, headers: { "Cache-Control": "no-store" } },
-          );
-        }
-        const supabase = createClient(
-          env.NEXT_PUBLIC_SUPABASE_URL,
-          env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-          {
-            auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-          },
+      GET: async ({ request }) => {
+        const result = await getScannerSubscriptionAccess(request);
+        if ("response" in result) return result.response;
+        return Response.json(
+          { subscription: result.access.subscription },
+          { headers: noStoreHeaders },
         );
-        const { data: authData, error: authError } = await supabase.auth.getUser(token);
-        if (authError || !authData.user) {
-          return Response.json(
-            { error: "Your session has expired. Sign in again to scan." },
-            { status: 401, headers: { "Cache-Control": "no-store" } },
+      },
+      POST: async ({ request }) => {
+        const deadline = AbortSignal.timeout(12_000);
+        const rawAttemptId = request.headers.get("x-scanner-attempt-id") ?? "";
+        const attemptId = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(
+          rawAttemptId,
+        )
+          ? rawAttemptId
+          : crypto.randomUUID();
+        let mode = "unknown";
+        let userId: string | undefined;
+        const accessResult = await getScannerSubscriptionAccess(request);
+        if ("response" in accessResult) {
+          userId = accessResult.userId;
+          const payload = (await accessResult.response
+            .clone()
+            .json()
+            .catch(() => ({}))) as {
+            error?: string;
+          };
+          logScannerAttempt(attemptId, userId, mode, "rejected", accessResult.reason);
+          return attemptResponse(
+            attemptId,
+            accessResult.reason,
+            payload.error ?? "Authentication or subscription check failed.",
+            accessResult.response.status,
           );
         }
-        if (!authData.user.email_confirmed_at) {
-          return Response.json(
-            { error: "Verify your email before running a scan." },
-            { status: 403, headers: { "Cache-Control": "no-store" } },
+        const { user, subscription } = accessResult.access;
+        userId = user.id;
+        if (!subscription.active) {
+          const reason = "Missing subscription";
+          logScannerAttempt(attemptId, userId, mode, "rejected", reason);
+          return attemptResponse(
+            attemptId,
+            reason,
+            "An active subscription is required to run a scan.",
+            403,
+            subscription,
           );
         }
-        const { data: activePasses, error: subscriptionError } = await supabase
-          .from("subscriptions")
-          .select("id")
-          .eq("user_id", authData.user.id)
-          .eq("status", "active")
-          .gt("expires_at", new Date().toISOString())
-          .limit(1);
-        if (subscriptionError || !activePasses?.length) {
-          return Response.json(
-            { error: "An active subscription is required to run a scan." },
-            { status: 403, headers: { "Cache-Control": "no-store" } },
-          );
-        }
+
         const contentLength = Number(request.headers.get("content-length") ?? 0);
         if (contentLength > 10 * 1024 * 1024 + 16_384) {
-          return Response.json(
-            { error: "Choose a screenshot smaller than 10 MB." },
-            { status: 413, headers: { "Cache-Control": "no-store" } },
-          );
+          const reason = "Screenshot exceeds the 10 MB request limit.";
+          logScannerAttempt(attemptId, userId, mode, "rejected", reason);
+          return attemptResponse(attemptId, reason, reason, 413);
         }
+
         let parsed: z.infer<typeof bodySchema>;
         let screenshot: File | null = null;
         try {
@@ -97,6 +130,7 @@ export const Route = createFileRoute("/api/scanner/analyze")({
           const image = form.get("image");
           if (typeof payload !== "string") throw new Error("Scan parameters are missing.");
           parsed = bodySchema.parse(JSON.parse(payload));
+          mode = parsed.mode;
           if (image instanceof File) screenshot = image;
           if (parsed.mode === "screenshot") {
             if (!screenshot || screenshot.size === 0 || screenshot.size > 10 * 1024 * 1024) {
@@ -119,42 +153,51 @@ export const Route = createFileRoute("/api/scanner/analyze")({
               throw new Error("The selected file is not a valid PNG, JPG or WebP image.");
           }
         } catch (error) {
-          return Response.json(
-            {
-              error:
-                error instanceof Error
-                  ? error.message
-                  : "Choose a scan mode and provide valid positive price levels.",
-            },
-            { status: 400, headers: { "Cache-Control": "no-store" } },
-          );
+          const reason = error instanceof Error ? error.message : "Invalid scan parameters.";
+          logScannerAttempt(attemptId, userId, mode, "rejected", reason);
+          return attemptResponse(attemptId, reason, reason, 400);
         }
         if (
           parsed.mode === "screenshot" &&
           (!parsed.plan || !parsed.timeframe || !parsed.session)
         ) {
-          return Response.json(
-            {
-              error:
-                "Enter entry, stop-loss, take-profit, timeframe and observed session for screenshot mode.",
-            },
-            { status: 400, headers: { "Cache-Control": "no-store" } },
-          );
+          const reason =
+            "Enter entry, stop-loss, take-profit, timeframe and observed session for screenshot mode.";
+          logScannerAttempt(attemptId, userId, mode, "rejected", reason);
+          return attemptResponse(attemptId, reason, reason, 400);
         }
+
+        const signal = AbortSignal.any([request.signal, deadline]);
         try {
           const timeframe = parsed.mode === "screenshot" ? parsed.timeframe! : "15M";
-          const [candles, news] = await Promise.all([
-            fetchGoldCandles(timeframe),
-            getNewsPayload(),
+          const [candleResult, newsResult] = await Promise.allSettled([
+            fetchGoldCandles(timeframe, signal),
+            getNewsPayload(signal),
           ]);
+          if (deadline.aborted) throw new Error("Scan request timeout after 12 seconds.");
+          if (candleResult.status === "rejected") {
+            const message = candleResult.reason instanceof Error ? candleResult.reason.message : "";
+            const reason = message.includes("OHLCV feed timeout")
+              ? "OHLCV feed timeout"
+              : "OHLCV feed unavailable";
+            throw new Error(reason);
+          }
+          if (newsResult.status === "rejected") {
+            const message = newsResult.reason instanceof Error ? newsResult.reason.message : "";
+            throw new Error(
+              message.includes("timeout") ? "News gate timeout" : "News gate unavailable",
+            );
+          }
+          const news = newsResult.value;
+          if (news.stale) throw new Error("News gate stale");
+
           const now = new Date();
           const active = getMarketSession(now);
           const sessionMatches = !parsed.session || parsed.session === active.name;
           const analysis = analyzeCzt({
-            candles,
+            candles: candleResult.value,
             events: news.items,
             newsFetchedAt: news.fetchedAt,
-            newsStale: Boolean(news.stale),
             now,
             sessionOpen: !active.closed && sessionMatches,
             activeSession: active.name,
@@ -165,20 +208,22 @@ export const Route = createFileRoute("/api/scanner/analyze")({
               ? { requestedSession: parsed.session }
               : {}),
           });
+          const outcome = analysis.verdict === "WAIT" ? "blocked" : "completed";
+          const reason =
+            analysis.verdict === "WAIT" ? analysis.reason : "All required gates passed.";
+          logScannerAttempt(attemptId, userId, mode, outcome, reason);
           return Response.json(
-            { ...analysis, mode: parsed.mode },
-            {
-              headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
-            },
+            { ...analysis, mode: parsed.mode, attemptId },
+            { headers: noStoreHeaders },
           );
-        } catch {
-          return Response.json(
-            { error: "Live candles or the USD news gate are unavailable. No signal was issued." },
-            {
-              status: 503,
-              headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
-            },
-          );
+        } catch (error) {
+          const reason = deadline.aborted
+            ? "Scan request timeout after 12 seconds"
+            : error instanceof Error
+              ? error.message
+              : "Unknown scanner error";
+          logScannerAttempt(attemptId, userId, mode, "failed", reason);
+          return attemptResponse(attemptId, reason, `${reason}. No signal was issued.`, 503);
         }
       },
     },

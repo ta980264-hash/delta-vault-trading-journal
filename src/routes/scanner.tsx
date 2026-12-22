@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ScanLine } from "lucide-react";
 import { VaultShell, PageHeading, MarketChart } from "@/components/vault";
 import { ScannerConsole } from "@/components/scanner-console";
-import { FeatureGate } from "@/components/subscriptions";
 import { getVaultAccessToken } from "@/lib/supabase";
 
 export const Route = createFileRoute("/scanner")({
@@ -30,9 +29,7 @@ type GoldQuote = { price: number; updatedAt: string; stale?: boolean };
 function Scanner() {
   return (
     <VaultShell>
-      <FeatureGate>
-        <ScannerContent />
-      </FeatureGate>
+      <ScannerContent />
     </VaultShell>
   );
 }
