@@ -1,8 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { analyzeCzt, type ScannerTimeframe } from "@/lib/scanner-analysis";
+import {
+  analyzeCzt,
+  buildScannerInsights,
+  candlesToSpot,
+  computeBasis,
+  type ScannerScanResponse,
+} from "@/lib/scanner-analysis";
 import { getMarketSession } from "@/lib/market-session";
 import { fetchGoldCandles } from "@/lib/market-data.server";
+import { fetchSpotQuote } from "@/lib/spot-price.server";
 import { getScannerSubscriptionAccess } from "@/lib/subscription-admin.server";
 import { getNewsPayload } from "@/routes/api.news";
 
@@ -170,9 +177,10 @@ export const Route = createFileRoute("/api/scanner/analyze")({
         const signal = AbortSignal.any([request.signal, deadline]);
         try {
           const timeframe = parsed.mode === "screenshot" ? parsed.timeframe! : "15M";
-          const [candleResult, newsResult] = await Promise.allSettled([
+          const [candleResult, newsResult, spotResult] = await Promise.allSettled([
             fetchGoldCandles(timeframe, signal),
             getNewsPayload(signal),
+            fetchSpotQuote(signal),
           ]);
           if (deadline.aborted) throw new Error("Scan request timeout after 12 seconds.");
           if (candleResult.status === "rejected") {
@@ -188,34 +196,74 @@ export const Route = createFileRoute("/api/scanner/analyze")({
               message.includes("timeout") ? "News gate timeout" : "News gate unavailable",
             );
           }
+          if (spotResult.status === "rejected") {
+            const message = spotResult.reason instanceof Error ? spotResult.reason.message : "";
+            throw new Error(
+              message.includes("timeout") ? "Spot quote timeout" : "Spot quote unavailable",
+            );
+          }
           const news = newsResult.value;
           if (news.stale) throw new Error("News gate stale");
+          const spotQuote = spotResult.value;
+          const spotAt = Date.parse(spotQuote.updatedAt);
+          if (!Number.isFinite(spotAt) || Math.abs(Date.now() - spotAt) > 10 * 60_000) {
+            throw new Error("Spot quote stale for basis adjustment");
+          }
 
           const now = new Date();
+          const futuresCandles = candleResult.value;
+          const futuresClose = futuresCandles.at(-1)!.close;
+          const basis = computeBasis(futuresClose, spotQuote.price);
+          const spotCandles = candlesToSpot(futuresCandles, basis);
+          // Screenshot levels are typed from the trader's spot chart: lift them into futures
+          // space for the deterministic engine, which shifts every displayed output back by basis.
+          const enginePlan =
+            parsed.mode === "screenshot" && parsed.plan
+              ? {
+                  entry: parsed.plan.entry + basis,
+                  stopLoss: parsed.plan.stopLoss + basis,
+                  takeProfit: parsed.plan.takeProfit + basis,
+                }
+              : undefined;
+
           const active = getMarketSession(now);
           const sessionMatches = !parsed.session || parsed.session === active.name;
           const analysis = analyzeCzt({
-            candles: candleResult.value,
+            candles: futuresCandles,
             events: news.items,
             newsFetchedAt: news.fetchedAt,
             now,
             sessionOpen: !active.closed && sessionMatches,
             activeSession: active.name,
             timeframe,
-            ...(parsed.mode === "screenshot" && parsed.plan ? { plan: parsed.plan } : {}),
+            basisOffset: basis,
+            ...(enginePlan ? { plan: enginePlan } : {}),
             ...(parsed.mode === "screenshot" && parsed.cvdBias ? { cvdBias: parsed.cvdBias } : {}),
             ...(parsed.mode === "screenshot" && parsed.session
               ? { requestedSession: parsed.session }
               : {}),
           });
+          const insights = buildScannerInsights({ candles: spotCandles, analysis, timeframe });
+          const payload: ScannerScanResponse = {
+            ...analysis,
+            ...insights,
+            mode: parsed.mode,
+            attemptId,
+            spot: {
+              adjusted: true,
+              label: "Spot (adjusted)",
+              basis,
+              futuresClose: Number(futuresClose.toFixed(2)),
+              spotPrice: spotQuote.price,
+              spotUpdatedAt: spotQuote.updatedAt,
+            },
+            candles: spotCandles.slice(-64),
+          };
           const outcome = analysis.verdict === "WAIT" ? "blocked" : "completed";
           const reason =
             analysis.verdict === "WAIT" ? analysis.reason : "All required gates passed.";
           logScannerAttempt(attemptId, userId, mode, outcome, reason);
-          return Response.json(
-            { ...analysis, mode: parsed.mode, attemptId },
-            { headers: noStoreHeaders },
-          );
+          return Response.json(payload, { headers: noStoreHeaders });
         } catch (error) {
           const reason = deadline.aborted
             ? "Scan request timeout after 12 seconds"

@@ -285,7 +285,13 @@ export function MarketChart({
         headers: { Authorization: `Bearer ${token}` },
       });
       const payload = (await response.json()) as
-        { candles: MarketCandle[]; source: string } | { error: string };
+        | {
+            candles: MarketCandle[];
+            source: string;
+            basis?: number;
+            label?: string;
+          }
+        | { error: string };
       if (!response.ok || "error" in payload) {
         throw new Error("Gold candles are temporarily unavailable.");
       }
@@ -363,7 +369,7 @@ export function MarketChart({
         compact ? "market-chart compact lightweight-chart" : "market-chart lightweight-chart"
       }
       role="img"
-      aria-label={`Gold futures proxy candlestick chart, ${period} timeframe`}
+      aria-label={`XAUUSD spot-adjusted candlestick chart, ${period} timeframe`}
     >
       {marketData.isPending && <p className="chart-status">Loading gold candles…</p>}
       {marketData.isError && (
