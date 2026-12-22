@@ -193,8 +193,12 @@ export function analyzeCzt(input: {
   requestedSession?: string;
   plan?: ScannerPlan;
   cvdBias?: "bullish" | "bearish" | "neutral";
+  basisOffset?: number;
 }): ScannerAnalysis {
   const now = input.now ?? new Date();
+  const basisOffset = Number.isFinite(input.basisOffset) ? (input.basisOffset as number) : 0;
+  // A constant basis shifts price levels but not ranges, ratios or any rule gate.
+  const spot = (value: number, digits = 2) => round(value - basisOffset, digits);
   const candles = input.candles.filter((candle) =>
     [candle.time, candle.open, candle.high, candle.low, candle.close, candle.volume].every(
       Number.isFinite,
@@ -363,11 +367,11 @@ export function analyzeCzt(input: {
       : !volatilityValid
         ? `Condition failed: ATR is ${round(atrPercent, 3)}% of price, outside the configured range.`
         : `Condition passed: ${input.activeSession} is active; ATR is ${round(atrPercent, 3)}% and the ${input.timeframe} candle is fresh.`;
-  const zoneReason = `FRVP approximation: POC ${round(profile.poc)}, VAH ${round(profile.vah)}, VAL ${round(profile.val)}, LVN ${profile.lvn === null ? "not resolved" : round(profile.lvn)}. Prior liquidity: high ${round(swingHigh)}, low ${round(swingLow)}${sweepDown ? "; sell-side sweep reclaimed" : sweepUp ? "; buy-side sweep rejected" : "; no confirmed sweep"}.`;
+  const zoneReason = `FRVP approximation: POC ${spot(profile.poc)}, VAH ${spot(profile.vah)}, VAL ${spot(profile.val)}, LVN ${profile.lvn === null ? "not resolved" : spot(profile.lvn)}. Prior liquidity: high ${spot(swingHigh)}, low ${spot(swingLow)}${sweepDown ? "; sell-side sweep reclaimed" : sweepUp ? "; buy-side sweep rejected" : "; no confirmed sweep"}.`;
   const triggerReason = bullishBreakout
-    ? `Bullish close broke prior swing high ${round(swingHigh)} with positive OHLCV volume pressure.`
+    ? `Bullish close broke prior swing high ${spot(swingHigh)} with positive OHLCV volume pressure.`
     : bearishBreakout
-      ? `Bearish close broke prior swing low ${round(swingLow)} with negative OHLCV volume pressure.`
+      ? `Bearish close broke prior swing low ${spot(swingLow)} with negative OHLCV volume pressure.`
       : bullishRejection && (sweepDown || touchedSupport)
         ? `Bullish rejection closed at ${Math.round(closeLocation * 100)}% of its range; OHLCV volume pressure ${volumeAligned ? "aligned" : "did not align"}.`
         : bearishRejection && (sweepUp || touchedResistance)
@@ -398,7 +402,7 @@ export function analyzeCzt(input: {
       macro: macroReason,
     },
     execution: {
-      breakevenAt: breakevenAt === null ? null : round(breakevenAt, 4),
+      breakevenAt: breakevenAt === null ? null : spot(breakevenAt, 4),
       trailRule:
         "At +1R, move SL to breakeven; at +2R, trail behind the last confirmed structure only after a candle close.",
     },
@@ -409,18 +413,21 @@ export function analyzeCzt(input: {
       cvdBias: input.cvdBias ?? null,
     },
     market: {
-      price: round(last.close, 2),
-      source: "Yahoo Finance GC=F · continuous COMEX Gold Futures proxy, not spot",
+      price: spot(last.close, 2),
+      source:
+        basisOffset !== 0
+          ? "Yahoo Finance GC=F · converted to XAUUSD spot with the live futures–spot basis (Spot adjusted)"
+          : "Yahoo Finance GC=F · continuous COMEX Gold Futures proxy, not spot",
       candleAt: new Date(last.time * 1000).toISOString(),
       timeframe: engineTimeframe,
       atr: round(atr, 2),
       atrPercent: round(atrPercent, 3),
-      poc: round(profile.poc, 2),
-      vah: round(profile.vah, 2),
-      val: round(profile.val, 2),
-      lvn: profile.lvn === null ? null : round(profile.lvn, 2),
-      swingHigh: round(swingHigh, 2),
-      swingLow: round(swingLow, 2),
+      poc: spot(profile.poc, 2),
+      vah: spot(profile.vah, 2),
+      val: spot(profile.val, 2),
+      lvn: profile.lvn === null ? null : spot(profile.lvn, 2),
+      swingHigh: spot(swingHigh, 2),
+      swingLow: spot(swingLow, 2),
       cvdProxy: round(cvdProxy, 0),
       volumeDeltaProxy: round(volumeDeltaProxy, 0),
       stale: !dataFresh,
@@ -438,11 +445,632 @@ export function analyzeCzt(input: {
       newsCaution: news.caution,
     },
     levels: {
-      entry: entry === null ? null : round(entry, 4),
-      stopLoss: stopLoss === null ? null : round(stopLoss, 4),
-      takeProfit: takeProfit === null ? null : round(takeProfit, 4),
+      entry: entry === null ? null : spot(entry, 4),
+      stopLoss: stopLoss === null ? null : spot(stopLoss, 4),
+      takeProfit: takeProfit === null ? null : spot(takeProfit, 4),
       riskReward: riskReward === null ? null : round(riskReward, 3),
     },
     news: { fetchedAt: input.newsFetchedAt, stale: news.stale, event: news.event },
   };
+}
+
+/* ---------- Spot basis ---------- */
+
+export type SpotMeta = {
+  adjusted: boolean;
+  label: "Spot (adjusted)";
+  basis: number;
+  futuresClose: number;
+  spotPrice: number;
+  spotUpdatedAt: string;
+};
+
+/** basis = futures close − spot price read at the same moment. */
+export function computeBasis(futuresClose: number, spotPrice: number): number {
+  return round(futuresClose - spotPrice, 4);
+}
+
+export function candlesToSpot(candles: MarketCandle[], basis: number): MarketCandle[] {
+  if (!Number.isFinite(basis) || basis === 0) return candles.map((candle) => ({ ...candle }));
+  return candles.map((candle) => ({
+    time: candle.time,
+    open: round(candle.open - basis, 3),
+    high: round(candle.high - basis, 3),
+    low: round(candle.low - basis, 3),
+    close: round(candle.close - basis, 3),
+    volume: candle.volume,
+  }));
+}
+
+/* ---------- Scan insight panels (all derived from real OHLCV) ---------- */
+
+export type KalmanPanel = {
+  trend: "up" | "down" | "flat";
+  label: string;
+  smoothed: number;
+  slope: number;
+  lastClose: number;
+};
+
+export type MonteCarloPanel = {
+  horizon: number;
+  sampleCount: number;
+  paths: number[][];
+  p05: number;
+  p50: number;
+  p95: number;
+  upProbability: number;
+  startPrice: number;
+  stepVolatilityPercent: number;
+};
+
+export type VolatilityPanel = {
+  atr: number;
+  atrPercent: number;
+  atrRatio: number;
+  garchPercent: number;
+  garchAlpha: number;
+  garchBeta: number;
+  state: "calm" | "normal" | "elevated";
+};
+
+export type ZScorePanel = {
+  value: number;
+  mean: number;
+  stdDev: number;
+  lookback: number;
+  state: "oversold" | "below" | "neutral" | "above" | "overbought";
+  label: string;
+};
+
+export type RegimePanel = {
+  code: "trend-up" | "trend-down" | "range" | "volatile";
+  label: string;
+  detail: string;
+};
+
+export type VolumeProfilePanel = {
+  poc: number;
+  vah: number;
+  val: number;
+  lvn: number | null;
+  bins: number;
+};
+
+export type NewsPanel = {
+  clear: boolean;
+  caution: boolean;
+  stale: boolean;
+  event: NewsEvent | null;
+  label: string;
+};
+
+export type ScannerPanels = {
+  kalman: KalmanPanel;
+  monteCarlo: MonteCarloPanel;
+  volatility: VolatilityPanel;
+  zScore: ZScorePanel;
+  regime: RegimePanel;
+  volumeProfile: VolumeProfilePanel;
+  news: NewsPanel;
+};
+
+export type SetupScenario = {
+  level: number;
+  entry: number;
+  stopLoss: number;
+  takeProfit: number;
+  riskReward: number;
+};
+
+export type WaitSetup = {
+  direction: "BUY" | "SELL";
+  breakout: SetupScenario;
+  reclaim: SetupScenario;
+  conditions: string[];
+};
+
+export type WaitPlans = { buy: WaitSetup; sell: WaitSetup };
+
+export type AnalysisSection = {
+  key: "trend" | "keyLevels" | "liquidity" | "volume" | "volatility" | "news";
+  title: string;
+  text: string;
+};
+
+export type ScannerInsights = {
+  panels: ScannerPanels;
+  waitPlans: WaitPlans;
+  analysisSections: AnalysisSection[];
+  mentorBurmese: string;
+};
+
+export type ScannerScanResponse = ScannerAnalysis &
+  ScannerInsights & {
+    mode: "automated" | "screenshot";
+    attemptId?: string;
+    spot: SpotMeta;
+    candles: MarketCandle[];
+  };
+
+const priceFormat = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const integerFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+const fmtPrice = (value: number) => priceFormat.format(value);
+const fmtSigned = (value: number, digits = 2) =>
+  `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(digits)}`;
+
+function logReturns(closes: number[]): number[] {
+  const returns: number[] = [];
+  for (let index = 1; index < closes.length; index += 1) {
+    const previous = closes[index - 1]!;
+    const current = closes[index]!;
+    if (previous > 0 && current > 0) returns.push(Math.log(current / previous));
+  }
+  return returns.filter(Number.isFinite);
+}
+
+function seedFromCandles(candles: MarketCandle[]): number {
+  let hash = 2166136261;
+  for (const candle of candles.slice(-40)) {
+    const token = `${candle.time}:${candle.close.toFixed(3)}:${candle.volume.toFixed(0)}`;
+    for (let index = 0; index < token.length; index += 1) {
+      hash ^= token.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+  }
+  return hash >>> 0;
+}
+
+function mulberry32(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let value = Math.imul(state ^ (state >>> 15), 1 | state);
+    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function gaussian(rand: () => number) {
+  let u = 0;
+  while (u === 0) u = rand();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand());
+}
+
+function kalmanTrend(closes: number[], atr: number): KalmanPanel {
+  const measurementNoise = Math.max((atr * 0.55) ** 2, 1e-6);
+  const processNoise = Math.max((atr * 0.08) ** 2, 1e-8);
+  let estimate = closes[0]!;
+  let covariance = measurementNoise;
+  const smoothed: number[] = [estimate];
+  for (let index = 1; index < closes.length; index += 1) {
+    covariance += processNoise;
+    const gain = covariance / (covariance + measurementNoise);
+    estimate += gain * (closes[index]! - estimate);
+    covariance *= 1 - gain;
+    smoothed.push(estimate);
+  }
+  const lookback = Math.min(5, smoothed.length - 1);
+  const smoothedNow = smoothed.at(-1)!;
+  const smoothedBack = smoothed[Math.max(0, smoothed.length - 1 - lookback)]!;
+  const slope = lookback > 0 ? (smoothedNow - smoothedBack) / lookback : 0;
+  const threshold = atr * 0.04;
+  const trend = slope > threshold ? "up" : slope < -threshold ? "down" : "flat";
+  return {
+    trend,
+    label: trend === "up" ? "Uptrend" : trend === "down" ? "Downtrend" : "Sideways",
+    smoothed: round(smoothedNow, 2),
+    slope: round(slope, 3),
+    lastClose: round(closes.at(-1)!, 2),
+  };
+}
+
+function monteCarloProjection(closes: number[], seed: number): MonteCarloPanel {
+  const returns = logReturns(closes.slice(-60));
+  const count = Math.max(1, returns.length);
+  const mean = returns.reduce((sum, value) => sum + value, 0) / count;
+  const variance =
+    returns.length > 1
+      ? returns.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (returns.length - 1)
+      : 0;
+  const sigma = Math.sqrt(Math.max(variance, 0));
+  const horizon = 24;
+  const simulationCount = 400;
+  const sampleCount = 12;
+  const start = closes.at(-1)!;
+  const rand = mulberry32(seed);
+  const terminals: number[] = [];
+  const paths: number[][] = [];
+  for (let simulation = 0; simulation < simulationCount; simulation += 1) {
+    let price = start;
+    const path = [round(price, 2)];
+    for (let step = 1; step <= horizon; step += 1) {
+      price *= Math.exp(mean + sigma * gaussian(rand));
+      if (simulation < sampleCount) path.push(round(price, 2));
+    }
+    terminals.push(price);
+    if (simulation < sampleCount) paths.push(path);
+  }
+  const sorted = [...terminals].sort((left, right) => left - right);
+  const quantile = (q: number) => {
+    const position = (sorted.length - 1) * q;
+    const lower = Math.floor(position);
+    const upper = Math.ceil(position);
+    const weight = position - lower;
+    return sorted[lower]! * (1 - weight) + sorted[upper]! * weight;
+  };
+  return {
+    horizon,
+    sampleCount,
+    paths,
+    p05: round(quantile(0.05), 2),
+    p50: round(quantile(0.5), 2),
+    p95: round(quantile(0.95), 2),
+    upProbability: round(terminals.filter((value) => value > start).length / terminals.length, 3),
+    startPrice: round(start, 2),
+    stepVolatilityPercent: round(sigma * 100, 3),
+  };
+}
+
+function garchFit(returns: number[]) {
+  const usable = returns.slice(-200);
+  if (usable.length < 24) {
+    return { alpha: 0, beta: 0, nextSigmaPercent: 0 };
+  }
+  const mean = usable.reduce((sum, value) => sum + value, 0) / usable.length;
+  const variance = usable.reduce((sum, value) => sum + (value - mean) ** 2, 0) / usable.length;
+  if (!(variance > 0)) return { alpha: 0, beta: 0, nextSigmaPercent: 0 };
+  const alphas = [0.03, 0.05, 0.08, 0.12, 0.18];
+  const betas = [0.7, 0.8, 0.86, 0.9];
+  let best = {
+    alpha: 0,
+    beta: 0,
+    nextSigmaPercent: Math.sqrt(variance) * 100,
+    logLikelihood: -Infinity,
+  };
+  for (const alpha of alphas) {
+    for (const beta of betas) {
+      if (alpha + beta >= 0.99) continue;
+      const omega = variance * (1 - alpha - beta);
+      let conditionalVariance = variance;
+      let logLikelihood = 0;
+      for (let index = 1; index < usable.length; index += 1) {
+        conditionalVariance = omega + alpha * usable[index - 1]! ** 2 + beta * conditionalVariance;
+        if (!(conditionalVariance > 0)) {
+          logLikelihood = -Infinity;
+          break;
+        }
+        const value = usable[index]!;
+        logLikelihood +=
+          -0.5 * (Math.log(2 * Math.PI * conditionalVariance) + value ** 2 / conditionalVariance);
+      }
+      if (!Number.isFinite(logLikelihood)) continue;
+      if (logLikelihood > best.logLikelihood) {
+        const lastReturn = usable.at(-1)!;
+        const nextVariance = omega + alpha * lastReturn ** 2 + beta * conditionalVariance;
+        best = {
+          alpha,
+          beta,
+          nextSigmaPercent: Math.sqrt(Math.max(nextVariance, 0)) * 100,
+          logLikelihood,
+        };
+      }
+    }
+  }
+  return { alpha: best.alpha, beta: best.beta, nextSigmaPercent: best.nextSigmaPercent };
+}
+
+export function buildScannerInsights(input: {
+  candles: MarketCandle[];
+  analysis: ScannerAnalysis;
+  timeframe: ScannerTimeframe;
+}): ScannerInsights {
+  const { analysis, timeframe } = input;
+  const candles = input.candles;
+  if (candles.length < 24) throw new Error("At least 24 valid market candles are required.");
+  const closes = candles.map((candle) => candle.close);
+  const last = candles.at(-1)!;
+  const atr = averageTrueRange(candles);
+  const atrPercent = last.close > 0 ? (atr / last.close) * 100 : 0;
+  const profile = volumeProfile(candles.slice(-48));
+  const prior = candles.slice(-25, -5);
+  const swingHigh = Math.max(...prior.map((candle) => candle.high));
+  const swingLow = Math.min(...prior.map((candle) => candle.low));
+
+  const kalman = kalmanTrend(closes, atr);
+  const monteCarlo = monteCarloProjection(closes, seedFromCandles(candles));
+
+  const recent = candles.slice(-51);
+  let trueRangeSum = 0;
+  let trueRangeCount = 0;
+  for (let index = 1; index < recent.length; index += 1) {
+    const bar = recent[index]!;
+    const previousClose = recent[index - 1]!.close;
+    trueRangeSum += Math.max(
+      bar.high - bar.low,
+      Math.abs(bar.high - previousClose),
+      Math.abs(bar.low - previousClose),
+    );
+    trueRangeCount += 1;
+  }
+  const averageTrueRange50 = trueRangeCount ? trueRangeSum / trueRangeCount : atr;
+  const atrRatio = atr > 0 && averageTrueRange50 > 0 ? atr / averageTrueRange50 : 1;
+  const garch = garchFit(logReturns(closes));
+  const volatilityState: VolatilityPanel["state"] =
+    atrRatio >= 1.5 ? "elevated" : atrRatio <= 0.75 ? "calm" : "normal";
+
+  const lookback = 20;
+  const windowCloses = closes.slice(-lookback);
+  const mean = windowCloses.reduce((sum, value) => sum + value, 0) / windowCloses.length;
+  const stdDev = Math.sqrt(
+    windowCloses.reduce((sum, value) => sum + (value - mean) ** 2, 0) / windowCloses.length,
+  );
+  const zValue = stdDev > 0 ? (last.close - mean) / stdDev : 0;
+  const zState: ZScorePanel["state"] =
+    zValue <= -2
+      ? "oversold"
+      : zValue <= -1
+        ? "below"
+        : zValue < 1
+          ? "neutral"
+          : zValue < 2
+            ? "above"
+            : "overbought";
+  const zLabel =
+    zState === "oversold"
+      ? "oversold stretch"
+      : zState === "below"
+        ? "below mean"
+        : zState === "neutral"
+          ? "near mean"
+          : zState === "above"
+            ? "above mean"
+            : "overbought stretch";
+
+  const aboveMean = last.close >= mean;
+  let regime: RegimePanel;
+  if (atrRatio >= 1.5) {
+    regime = {
+      code: "volatile",
+      label: "Volatility expansion",
+      detail: `ATR ${fmtPrice(atr)} is ${atrRatio.toFixed(2)}× its 50-bar average.`,
+    };
+  } else if (kalman.trend === "up" && aboveMean) {
+    regime = {
+      code: "trend-up",
+      label: "Trending up",
+      detail: `Kalman slope ${fmtSigned(kalman.slope)}/bar with price above the 20-bar mean ${fmtPrice(mean)}.`,
+    };
+  } else if (kalman.trend === "down" && !aboveMean) {
+    regime = {
+      code: "trend-down",
+      label: "Trending down",
+      detail: `Kalman slope ${fmtSigned(kalman.slope)}/bar with price below the 20-bar mean ${fmtPrice(mean)}.`,
+    };
+  } else {
+    regime = {
+      code: "range",
+      label: "Range / mean-reversion",
+      detail: `Kalman slope ${fmtSigned(kalman.slope)}/bar; price ${aboveMean ? "above" : "below"} the 20-bar mean ${fmtPrice(mean)} without clean trend expansion.`,
+    };
+  }
+
+  const volumeProfilePanel: VolumeProfilePanel = {
+    poc: round(profile.poc, 2),
+    vah: round(profile.vah, 2),
+    val: round(profile.val, 2),
+    lvn: profile.lvn === null ? null : round(profile.lvn, 2),
+    bins: 32,
+  };
+
+  const newsLabel = analysis.news.stale
+    ? "Stale"
+    : analysis.checks.newsCaution
+      ? "Caution"
+      : analysis.checks.newsClear
+        ? "Clear"
+        : "Blocked";
+  const newsPanel: NewsPanel = {
+    clear: analysis.checks.newsClear,
+    caution: analysis.checks.newsCaution,
+    stale: analysis.news.stale,
+    event: analysis.news.event,
+    label: newsLabel,
+  };
+
+  const panels: ScannerPanels = {
+    kalman,
+    monteCarlo,
+    volatility: {
+      atr: round(atr, 2),
+      atrPercent: round(atrPercent, 3),
+      atrRatio: round(atrRatio, 2),
+      garchPercent: round(garch.nextSigmaPercent, 3),
+      garchAlpha: garch.alpha,
+      garchBeta: garch.beta,
+      state: volatilityState,
+    },
+    zScore: {
+      value: round(zValue, 2),
+      mean: round(mean, 2),
+      stdDev: round(stdDev, 2),
+      lookback,
+      state: zState,
+      label: zLabel,
+    },
+    regime,
+    volumeProfile: volumeProfilePanel,
+    news: newsPanel,
+  };
+
+  // WAIT guidance: exact structural levels and candle-close conditions for BOTH directions.
+  const buyBreakoutLevel = swingHigh;
+  const buyReclaimLevel = Math.min(profile.val, swingLow);
+  const buySweepLow = Math.min(swingLow, last.low);
+  const buyReclaimStop = Math.min(buySweepLow - atr * 0.15, buyReclaimLevel - atr * 1.15);
+  const buyBreakoutScenario = (() => {
+    const entry = round(buyBreakoutLevel, 2);
+    const stopLoss = round(
+      buyBreakoutLevel - Math.max(atr * 1.15, buyBreakoutLevel - buySweepLow + atr * 0.15),
+      2,
+    );
+    const takeProfit = round(entry + (entry - stopLoss) * 3, 2);
+    return buildScenario(entry, stopLoss, takeProfit);
+  })();
+  const buyReclaimScenario = (() => {
+    const entry = round(buyReclaimLevel, 2);
+    const stopLoss = round(buyReclaimStop, 2);
+    const takeProfit = round(entry + (entry - stopLoss) * 3, 2);
+    return buildScenario(entry, stopLoss, takeProfit);
+  })();
+  const sellBreakoutLevel = swingLow;
+  const sellReclaimLevel = Math.max(profile.vah, swingHigh);
+  const sellSweepHigh = Math.max(swingHigh, last.high);
+  const sellReclaimStop = Math.max(sellSweepHigh + atr * 0.15, sellReclaimLevel + atr * 1.15);
+  const sellBreakoutScenario = (() => {
+    const entry = round(sellBreakoutLevel, 2);
+    const stopLoss = round(
+      sellBreakoutLevel + Math.max(atr * 1.15, sellSweepHigh - sellBreakoutLevel + atr * 0.15),
+      2,
+    );
+    const takeProfit = round(entry - (stopLoss - entry) * 3, 2);
+    return buildScenario(entry, stopLoss, takeProfit);
+  })();
+  const sellReclaimScenario = (() => {
+    const entry = round(sellReclaimLevel, 2);
+    const stopLoss = round(sellReclaimStop, 2);
+    const takeProfit = round(entry - (stopLoss - entry) * 3, 2);
+    return buildScenario(entry, stopLoss, takeProfit);
+  })();
+
+  const buyConditions = [
+    `A completed ${timeframe} candle closes above ${fmtPrice(buyBreakoutLevel)} (prior swing high): breakout entry ${fmtPrice(buyBreakoutScenario.entry)}, SL ${fmtPrice(buyBreakoutScenario.stopLoss)}, TP ${fmtPrice(buyBreakoutScenario.takeProfit)} (1:${buyBreakoutScenario.riskReward}).`,
+    `OR a ${timeframe} candle sweeps below ${fmtPrice(buyReclaimLevel)} and closes back above it: reclaim entry ${fmtPrice(buyReclaimScenario.entry)}, SL ${fmtPrice(buyReclaimScenario.stopLoss)}, TP ${fmtPrice(buyReclaimScenario.takeProfit)} (1:${buyReclaimScenario.riskReward}).`,
+    "Volume-delta pressure on the trigger candle is positive (OHLCV approximation, non-L2).",
+    "ATR(14) stays between 0.015% and 1.25% of price and the USD news gate is clear.",
+  ];
+  const sellConditions = [
+    `A completed ${timeframe} candle closes below ${fmtPrice(sellBreakoutLevel)} (prior swing low): breakout entry ${fmtPrice(sellBreakoutScenario.entry)}, SL ${fmtPrice(sellBreakoutScenario.stopLoss)}, TP ${fmtPrice(sellBreakoutScenario.takeProfit)} (1:${sellBreakoutScenario.riskReward}).`,
+    `OR a ${timeframe} candle sweeps above ${fmtPrice(sellReclaimLevel)} and closes back below it: reclaim entry ${fmtPrice(sellReclaimScenario.entry)}, SL ${fmtPrice(sellReclaimScenario.stopLoss)}, TP ${fmtPrice(sellReclaimScenario.takeProfit)} (1:${sellReclaimScenario.riskReward}).`,
+    "Volume-delta pressure on the trigger candle is negative (OHLCV approximation, non-L2).",
+    "ATR(14) stays between 0.015% and 1.25% of price and the USD news gate is clear.",
+  ];
+  const waitPlans: WaitPlans = {
+    buy: {
+      direction: "BUY",
+      breakout: buyBreakoutScenario,
+      reclaim: buyReclaimScenario,
+      conditions: buyConditions,
+    },
+    sell: {
+      direction: "SELL",
+      breakout: sellBreakoutScenario,
+      reclaim: sellReclaimScenario,
+      conditions: sellConditions,
+    },
+  };
+
+  const sweepDown = last.low < swingLow && last.close > swingLow;
+  const sweepUp = last.high > swingHigh && last.close < swingHigh;
+  const liquidityText = sweepDown
+    ? `Sell-side liquidity below ${fmtPrice(swingLow)} was swept and reclaimed by the latest close.`
+    : sweepUp
+      ? `Buy-side liquidity above ${fmtPrice(swingHigh)} was swept and rejected by the latest close.`
+      : `No confirmed sweep of the prior range (${fmtPrice(swingLow)} – ${fmtPrice(swingHigh)}).`;
+
+  const volumeAlignedText = analysis.checks.volumeAligned
+    ? "aligns with the trigger"
+    : "does not align with the trigger";
+  const analysisSections: AnalysisSection[] = [
+    {
+      key: "trend",
+      title: "Trend",
+      text: `${kalman.label} on the Kalman filter: smoothed ${fmtPrice(kalman.smoothed)} vs close ${fmtPrice(kalman.lastClose)}, slope ${fmtSigned(kalman.slope)}/bar. Price is ${aboveMean ? "above" : "below"} the 20-bar mean ${fmtPrice(mean)}; Z-score ${zValue.toFixed(2)} (${zLabel}).`,
+    },
+    {
+      key: "keyLevels",
+      title: "Key levels",
+      text: `POC ${fmtPrice(volumeProfilePanel.poc)} · VAH ${fmtPrice(volumeProfilePanel.vah)} · VAL ${fmtPrice(volumeProfilePanel.val)} · LVN ${volumeProfilePanel.lvn === null ? "not resolved" : fmtPrice(volumeProfilePanel.lvn)}. Prior swing high ${fmtPrice(swingHigh)} / swing low ${fmtPrice(swingLow)}.`,
+    },
+    {
+      key: "liquidity",
+      title: "Liquidity",
+      text: `${liquidityText} Latest candle range ${fmtPrice(last.high - last.low)} against ATR ${fmtPrice(atr)}.`,
+    },
+    {
+      key: "volume",
+      title: "Volume",
+      text: `Trigger bar volume-delta proxy ${integerFormat.format(analysis.market.volumeDeltaProxy)}; 20-bar cumulative CVD proxy ${integerFormat.format(analysis.market.cvdProxy)}. Pressure ${volumeAlignedText}. Estimated from OHLCV, not L2 order flow.`,
+    },
+    {
+      key: "volatility",
+      title: "Volatility",
+      text: `ATR(14) ${fmtPrice(atr)} (${atrPercent.toFixed(3)}% of price); GARCH(1,1) next-bar σ ${garch.nextSigmaPercent.toFixed(3)}% (α ${garch.alpha}, β ${garch.beta}). ATR is ${atrRatio.toFixed(2)}× its 50-bar average → ${volatilityState} volatility.`,
+    },
+    {
+      key: "news",
+      title: "News",
+      text: analysis.reasoning.macro,
+    },
+  ];
+
+  const mentorBurmese = buildBurmeseMentor({
+    analysis,
+    timeframe,
+    waitPlans,
+  });
+
+  return { panels, waitPlans, analysisSections, mentorBurmese };
+}
+
+function buildScenario(entry: number, stopLoss: number, takeProfit: number): SetupScenario {
+  const risk = Math.abs(entry - stopLoss);
+  const reward = Math.abs(takeProfit - entry);
+  return {
+    level: entry,
+    entry,
+    stopLoss,
+    takeProfit,
+    riskReward: risk > 0 ? round(reward / risk, 2) : 0,
+  };
+}
+
+function burmeseWaitReason(analysis: ScannerAnalysis): string {
+  const { checks } = analysis;
+  if (!checks.sessionOpen)
+    return "ဈေးကွက် ပိတ်ထားချိန် သို့မဟုတ် အရောင်းအဝယ်နည်းသော အချိန် ဖြစ်သောကြောင့် စောင့်ရပါသည်။";
+  if (!checks.dataFresh) return "နောက်ဆုံး candle ဟောင်းနေသောကြောင့် စောင့်ရပါသည်။";
+  if (!checks.newsClear)
+    return analysis.news.stale
+      ? "သတင်းအချက်အလက် မရနိုင်သောကြောင့် စောင့်ရပါသည်။"
+      : "အရေးကြီး USD သတင်း ထွက်မည့်အချိန် ဖြစ်သောကြောင့် စောင့်ရပါသည်။";
+  if (!checks.volatilityValid)
+    return "ATR သည် သတ်မှတ်ထားသော အပိုင်းအခြားတွင် မရှိသောကြောင့် စောင့်ရပါသည်။";
+  if (!checks.trigger || !checks.volumeAligned)
+    return "ထောက်ပံ့/ခုခံ level တွင် candle ပိတ်မှု အတည်ပြုချက် မရသေးသောကြောင့် စောင့်ရပါသည်။";
+  if (!checks.riskRewardValid) return "အမြတ်/အရှုံးအချိုး 1:3 မပြည့်မီသောကြောင့် စောင့်ရပါသည်။";
+  if (!checks.cvdAligned) return "CVD ဦးတည်ချက် မကိုက်ညီသောကြောင့် စောင့်ရပါသည်။";
+  return "လိုအပ်သော အချက်အလက်များ မပြည့်စုံသေးသောကြောင့် စောင့်ရပါသည်။";
+}
+
+function buildBurmeseMentor(input: {
+  analysis: ScannerAnalysis;
+  timeframe: ScannerTimeframe;
+  waitPlans: WaitPlans;
+}): string {
+  const { analysis, timeframe, waitPlans } = input;
+  if (analysis.verdict === "BUY" || analysis.verdict === "SELL") {
+    const { entry, stopLoss, takeProfit, riskReward } = analysis.levels;
+    if (entry !== null && stopLoss !== null && takeProfit !== null) {
+      const rr = riskReward === null ? "3" : String(riskReward);
+      if (analysis.verdict === "BUY") {
+        return `ရွှေဈေးသည် ${timeframe} ကာလအတွင်း တက်နေသော လမ်းကြောင်းကို ပြသနေပြီး BUY အချက်ပြမှု ထွက်ပေါ်နေပါသည်။ ဝင်ရန် ဈေး ${fmtPrice(entry)}၊ stop loss ${fmtPrice(stopLoss)} နှင့် take profit ${fmtPrice(takeProfit)} ဖြစ်ပါသည်။ အမြတ်/အရှုံးအချိုး (R:R) သည် 1:${rr} ဖြစ်ပါသည်။ ဈေးသည် ${fmtPrice(stopLoss)} အောက် ပိတ်သွားပါက ချက်ချင်း ထွက်ပါ။ စည်းမျဉ်းအတိုင်းသာ ဝင်ပါ၊ စိတ်ခံစားချက်ဖြင့် မဝင်ပါနှင့်။`;
+      }
+      return `ရွှေဈေးသည် ${timeframe} ကာလအတွင်း ကျနေသော လမ်းကြောင်းကို ပြသနေပြီး SELL အချက်ပြမှု ထွက်ပေါ်နေပါသည်။ ဝင်ရန် ဈေး ${fmtPrice(entry)}၊ stop loss ${fmtPrice(stopLoss)} နှင့် take profit ${fmtPrice(takeProfit)} ဖြစ်ပါသည်။ အမြတ်/အရှုံးအချိုး (R:R) သည် 1:${rr} ဖြစ်ပါသည်။ ဈေးသည် ${fmtPrice(stopLoss)} အထက် ပိတ်သွားပါက ချက်ချင်း ထွက်ပါ။ စည်းမျဉ်းအတိုင်းသာ ဝင်ပါ၊ စိတ်ခံစားချက်ဖြင့် မဝင်ပါနှင့်။`;
+    }
+  }
+  return `ယခုအချိန်တွင် စောင့်ရန် (WAIT) သင့်ပါသည်။ ${burmeseWaitReason(analysis)} BUY အတွက် ${timeframe} candle သည် ${fmtPrice(waitPlans.buy.breakout.level)} အထက် ပိတ်ရမည် (သို့) ${fmtPrice(waitPlans.buy.reclaim.level)} ကို ထိပြီး ပြန်ပိတ်ရမည်။ SELL အတွက် ${timeframe} candle သည် ${fmtPrice(waitPlans.sell.breakout.level)} အောက် ပိတ်ရမည် (သို့) ${fmtPrice(waitPlans.sell.reclaim.level)} ကို ထိပြီး ပြန်ပိတ်ရမည်။ ကိုက်ညီမှု မရှိလျှင် အရောင်းအဝယ် မလုပ်ပါနှင့်။`;
 }

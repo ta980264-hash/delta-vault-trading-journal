@@ -67,7 +67,7 @@ function ScannerContent() {
       <PageHeading
         eyebrow="CLARITY BEFORE EXECUTION"
         title="Market scanner"
-        description="Structure, liquidity and macro context — with hard risk gates."
+        description="Spot-adjusted structure, liquidity and macro context — with hard risk gates."
         action={
           <span className="live-label">
             <i /> XAUUSD SPOT
@@ -96,7 +96,7 @@ function ScannerContent() {
             <ScanLine size={16} /> XAUUSD{" "}
             <span className="caption">{timeframe} · Gold / US Dollar</span>
           </div>
-          <span className="market-source">GC=F FUTURES PROXY</span>
+          <span className="market-source">SPOT (ADJUSTED)</span>
         </div>
         <div className="market-price-row">
           <div className="price">
@@ -126,8 +126,8 @@ function ScannerContent() {
             <i /> Lightweight candlestick chart
           </span>
           <span className="muted">
-            Chart and scanner use completed Yahoo Finance GC=F candles; the quote above is OANDA
-            XAUUSD spot.
+            Chart and scanner use completed Yahoo Finance GC=F candles with the live futures−spot
+            basis subtracted (Spot adjusted); the quote above is live XAUUSD spot.
           </span>
         </div>
       </section>

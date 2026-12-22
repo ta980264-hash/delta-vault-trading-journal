@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence } from "framer-motion";
 import {
   Activity,
   ArrowDownRight,
@@ -21,12 +22,18 @@ import {
 import type { Session } from "@supabase/supabase-js";
 import type { Json, ScannerSignalRow } from "@/lib/supabase";
 import { getSupabaseClient } from "@/lib/supabase";
-import type { ScannerAnalysis, ScannerTimeframe } from "@/lib/scanner-analysis";
+import type {
+  ScannerAnalysis,
+  ScannerScanResponse,
+  ScannerTimeframe,
+} from "@/lib/scanner-analysis";
 import { getMarketSession } from "@/lib/market-session";
+import { ScannerScanOverlay } from "@/components/scanner-scan-overlay";
+import { ScannerResultCard } from "@/components/scanner-result";
 
 const supabase = getSupabaseClient();
 
-type ScanResponse = ScannerAnalysis & { mode: "automated" | "screenshot"; attemptId?: string };
+type ScanResponse = ScannerScanResponse;
 type ScannerMode = "automated" | "screenshot";
 type SignalOutcome = ScannerSignalRow["outcome"];
 type SubscriptionStatus = {
@@ -72,8 +79,6 @@ export function ScannerConsole() {
   const [referenceTimeframe, setReferenceTimeframe] = useState<ScannerTimeframe>("15M");
   const [referenceSession, setReferenceSession] = useState(() => getMarketSession(new Date()).name);
   const [cvdBias, setCvdBias] = useState<"bullish" | "bearish" | "neutral">("neutral");
-  const [showFrvpLevels, setShowFrvpLevels] = useState(true);
-  const [showTradeMarkers, setShowTradeMarkers] = useState(true);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [fileError, setFileError] = useState("");
@@ -81,7 +86,10 @@ export function ScannerConsole() {
   const [savedResultAt, setSavedResultAt] = useState<string | null>(null);
   const [lastAttempt, setLastAttempt] = useState<ScanAttempt | null>(null);
   const [autoEnabled, setAutoEnabled] = useState(true);
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  const [overlayKey, setOverlayKey] = useState(0);
   const lastAutoWindow = useRef("");
+  const resultRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!supabase) {
@@ -281,7 +289,7 @@ export function ScannerConsole() {
         take_profit: result.levels.takeProfit,
         risk_reward: result.levels.riskReward,
         outcome: "Open",
-        mentor_note: result.mentorNote,
+        mentor_note: result.mentorBurmese ?? result.mentorNote,
         analysis: JSON.parse(JSON.stringify(result)) as Json,
       });
       if (error) throw new Error("Signal could not be saved. Check your connection and try again.");
@@ -380,6 +388,28 @@ export function ScannerConsole() {
     setFile(selected);
   }
 
+  function startMarketScan() {
+    setSaveError("");
+    scanMutation.reset();
+    setOverlayKey((key) => key + 1);
+    setOverlayOpen(true);
+    scanMutation.mutate({ scanMode: "automated", attemptId: crypto.randomUUID() });
+  }
+
+  function retryOverlayScan() {
+    setSaveError("");
+    scanMutation.reset();
+    setOverlayKey((key) => key + 1);
+    scanMutation.mutate({ scanMode: "automated", attemptId: crypto.randomUUID() });
+  }
+
+  function closeOverlay() {
+    setOverlayOpen(false);
+    window.setTimeout(() => {
+      resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 140);
+  }
+
   function runScan(scanMode: ScannerMode) {
     setSaveError("");
     if (scanMode === "screenshot") {
@@ -407,7 +437,7 @@ export function ScannerConsole() {
         attemptId: crypto.randomUUID(),
       });
     } else {
-      scanMutation.mutate({ scanMode, attemptId: crypto.randomUUID() });
+      startMarketScan();
     }
   }
 
@@ -527,7 +557,6 @@ export function ScannerConsole() {
 
   const result = scanMutation.data;
   const rows = history.data ?? [];
-  const overlayAnalysis = result ?? (rows[0]?.analysis as unknown as ScannerAnalysis | undefined);
   const riskRewardPreview = (() => {
     const entry = Number(levels.entry);
     const stopLoss = Number(levels.stopLoss);
@@ -577,63 +606,6 @@ export function ScannerConsole() {
         loading={subscriptionStatusQuery.isLoading}
         error={subscriptionStatusQuery.error}
       />
-
-      {overlayAnalysis && (
-        <div className="scanner-chart-overlay-panel glass">
-          <div className="scanner-overlay-toggles">
-            <button
-              type="button"
-              className={showFrvpLevels ? "active" : ""}
-              aria-pressed={showFrvpLevels}
-              onClick={() => setShowFrvpLevels((value) => !value)}
-            >
-              FRVP levels
-            </button>
-            <button
-              type="button"
-              className={showTradeMarkers ? "active" : ""}
-              aria-pressed={showTradeMarkers}
-              onClick={() => setShowTradeMarkers((value) => !value)}
-            >
-              Entry / SL / BE / TP markers
-            </button>
-          </div>
-          <div className="scanner-overlay-values">
-            {showFrvpLevels && (
-              <>
-                <span>
-                  VAH <b className="numeric">{money(overlayAnalysis.market.vah)}</b>
-                </span>
-                <span>
-                  POC <b className="numeric">{money(overlayAnalysis.market.poc)}</b>
-                </span>
-                <span>
-                  VAL <b className="numeric">{money(overlayAnalysis.market.val)}</b>
-                </span>
-                <span>
-                  LVN <b className="numeric">{money(overlayAnalysis.market.lvn)}</b>
-                </span>
-              </>
-            )}
-            {showTradeMarkers && (
-              <>
-                <span>
-                  ENTRY <b className="numeric">{money(overlayAnalysis.levels.entry)}</b>
-                </span>
-                <span>
-                  SL <b className="numeric">{money(overlayAnalysis.levels.stopLoss)}</b>
-                </span>
-                <span>
-                  BE (+1R) <b className="numeric">{money(overlayAnalysis.execution.breakevenAt)}</b>
-                </span>
-                <span>
-                  TP <b className="numeric">{money(overlayAnalysis.levels.takeProfit)}</b>
-                </span>
-              </>
-            )}
-          </div>
-        </div>
-      )}
 
       <div className="scanner-layout">
         <div className="scanner-primary-column">
@@ -835,7 +807,7 @@ export function ScannerConsole() {
               ) : (
                 <>
                   <ScanLine size={15} />{" "}
-                  {mode === "screenshot" ? "Analyze Screenshot (CZT + News)" : "Analyze XAUUSD"}
+                  {mode === "screenshot" ? "Analyze Screenshot (CZT + News)" : "Scan Market"}
                 </>
               )}
             </button>
@@ -846,12 +818,14 @@ export function ScannerConsole() {
           </section>
 
           {result && (
-            <SignalResultCard
-              result={result}
-              onSave={() => saveMutation.mutate(result)}
-              isSaving={saveMutation.isPending}
-              isSaved={savedResultAt === result.checkedAt}
-            />
+            <div ref={resultRef} className="scanner-result-anchor">
+              <ScannerResultCard
+                result={result}
+                onSave={() => saveMutation.mutate(result)}
+                isSaving={saveMutation.isPending}
+                isSaved={savedResultAt === result.checkedAt}
+              />
+            </div>
           )}
 
           <section className="glass scanner-history-card">
@@ -946,9 +920,10 @@ export function ScannerConsole() {
               <CalendarClock size={15} /> SOURCE &amp; LIMITATIONS
             </div>
             <p>
-              Analysis OHLCV comes from Yahoo Finance continuous COMEX Gold Futures (GC=F), a
-              futures proxy—not XAUUSD spot. Futures basis can differ from the OANDA spot chart and
-              quote above.
+              Analysis OHLCV comes from Yahoo Finance continuous COMEX Gold Futures (GC=F). Each
+              scan reads the live XAUUSD spot quote at the same moment and subtracts the basis
+              (futures close − spot) from every candle and price level, so results are labeled Spot
+              (adjusted).
             </p>
             <p>
               FX spot volume is not centralized; CVD is labeled OHLCV Approx. / Non-L2, not exchange
@@ -965,6 +940,19 @@ export function ScannerConsole() {
           </section>
         </aside>
       </div>
+
+      <AnimatePresence>
+        {overlayOpen && (
+          <ScannerScanOverlay
+            key={overlayKey}
+            data={scanMutation.data ?? null}
+            error={scanMutation.error}
+            timeframe="15M"
+            onClose={closeOverlay}
+            onRetry={retryOverlayScan}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -1032,216 +1020,6 @@ function SubscriptionStatusPanel({
         Verified from the live subscriptions table; this display is not the access control.
       </small>
     </section>
-  );
-}
-
-function SignalResultCard({
-  result,
-  onSave,
-  isSaving,
-  isSaved,
-}: {
-  result: ScanResponse;
-  onSave: () => void;
-  isSaving: boolean;
-  isSaved: boolean;
-}) {
-  const failedDataGates = [
-    !result.checks.sessionOpen ? "session" : null,
-    !result.checks.dataFresh ? "OHLCV freshness" : null,
-    !result.checks.newsClear ? "USD news" : null,
-  ].filter((gate): gate is string => Boolean(gate));
-  const failedGates = [
-    ...(!result.checks.riskRewardValid ? ["R:R"] : []),
-    ...(failedDataGates.length ? ["data"] : []),
-  ];
-  if (result.verdict === "WAIT" && failedGates.length === 0) failedGates.push("CZT checklist");
-  const checks = [
-    ["Session open", result.checks.sessionOpen],
-    ["Fresh candle", result.checks.dataFresh],
-    ["ATR regime", result.checks.volatilityValid],
-    ["Level reaction", result.checks.trigger],
-    ["Volume aligned", result.checks.volumeAligned],
-    ["OHLCV Approx. / Non-L2 CVD", result.checks.cvdAligned],
-    ["Risk / reward ≥ 1:3", result.checks.riskRewardValid],
-    ["USD news gate", result.checks.newsClear],
-  ] as const;
-  return (
-    <section
-      className={`glass scanner-result-card ${result.verdict.toLowerCase()}`}
-      aria-live="polite"
-    >
-      <div className="scanner-result-top">
-        <span className="scanner-kicker">
-          <ScanLine size={13} />{" "}
-          {result.mode === "automated"
-            ? "MENTOR SIGNAL · AUTOMATED CZT"
-            : "MENTOR SIGNAL · SCREENSHOT CZT + NEWS"}
-        </span>
-        <span className={`scanner-verdict ${result.verdict.toLowerCase()}`}>
-          {result.verdict === "BUY" ? (
-            <ArrowUpRight size={16} />
-          ) : result.verdict === "SELL" ? (
-            <ArrowDownRight size={16} />
-          ) : (
-            <CircleAlert size={15} />
-          )}
-          {result.verdict}
-        </span>
-      </div>
-      <div className="scanner-result-summary">
-        <div>
-          <span className="pulse-label">CHECKLIST SCORE</span>
-          <strong className="numeric">{result.confidence}%</strong>
-        </div>
-        <div>
-          <p>{result.reason}</p>
-          {result.verdict === "WAIT" && (
-            <p className="scanner-decision-note" role="status">
-              <strong>
-                Rejected by {failedGates.join(" + ")} gate{failedGates.length > 1 ? "s" : ""}.
-              </strong>
-              {failedDataGates.length > 0 && ` Failed data checks: ${failedDataGates.join(", ")}.`}
-            </p>
-          )}
-          {result.blockingReasons.length > 1 && (
-            <ul className="scanner-blocking-reasons">
-              {result.blockingReasons.map((reason) => (
-                <li key={reason}>{reason}</li>
-              ))}
-            </ul>
-          )}
-          <small className="scanner-confidence-note">
-            Confluence checklist, not a win-probability estimate.
-          </small>
-        </div>
-      </div>
-      <div className="scanner-reasoning-grid">
-        <div>
-          <span>CONDITION</span>
-          <p>{result.reasoning.condition}</p>
-        </div>
-        <div>
-          <span>ZONE</span>
-          <p>{result.reasoning.zone}</p>
-        </div>
-        <div>
-          <span>TRIGGER</span>
-          <p>{result.reasoning.trigger}</p>
-        </div>
-        <div>
-          <span>NEWS / MACRO</span>
-          <p>{result.reasoning.macro}</p>
-        </div>
-      </div>
-      <div className="scanner-levels-row">
-        <Level label="Entry" value={result.levels.entry} />
-        <Level label="Stop loss" value={result.levels.stopLoss} />
-        <Level label="Breakeven (+1R)" value={result.execution.breakevenAt} />
-        <Level label="Take profit" value={result.levels.takeProfit} />
-        <Level
-          label="R : R"
-          value={result.levels.riskReward}
-          suffix={result.levels.riskReward === null ? "" : "R"}
-        />
-      </div>
-      <p className="scanner-trailing-rule">{result.execution.trailRule}</p>
-      <div className="scanner-check-grid">
-        {checks.map(([label, passed]) => (
-          <span key={label} className={passed ? "passed" : "failed"}>
-            {passed ? <Check size={12} /> : <X size={12} />}
-            {label}
-          </span>
-        ))}
-      </div>
-      {result.news.event && (
-        <div className={`scanner-news-warning ${result.checks.newsCaution ? "caution" : ""}`}>
-          <CalendarClock size={14} />
-          <span>
-            {result.news.event.title}
-            <small>
-              {dateTime(result.news.event.timestamp)} · high impact USD{" "}
-              {result.checks.newsCaution ? "window" : "release"}
-            </small>
-          </span>
-        </div>
-      )}
-      <div className="scanner-market-readings">
-        <span>
-          ATR{" "}
-          <b className="numeric">
-            {money(result.market.atr)} ({result.market.atrPercent}%)
-          </b>
-        </span>
-        <span>
-          POC <b className="numeric">{money(result.market.poc)}</b>
-        </span>
-        <span>
-          VAH / VAL{" "}
-          <b className="numeric">
-            {money(result.market.vah)} / {money(result.market.val)}
-          </b>
-        </span>
-        <span>
-          LVN <b className="numeric">{money(result.market.lvn)}</b>
-        </span>
-        <span>
-          CVD proxy <b className="numeric">{result.market.cvdProxy.toLocaleString()}</b>
-        </span>
-        <span>
-          Bar delta <b className="numeric">{result.market.volumeDeltaProxy.toLocaleString()}</b>
-        </span>
-      </div>
-      <div className="scanner-mentor-note">
-        <span className="scanner-section-label">
-          <ShieldCheck size={13} /> PROCESS NOTE
-        </span>
-        <p>{result.mentorNote}</p>
-      </div>
-      <p className="scanner-result-timestamp">
-        Evaluated {dateTime(result.checkedAt)} · Candle {dateTime(result.market.candleAt)} · News{" "}
-        {result.news.stale ? "stale" : "checked"} · {result.market.source}
-      </p>
-      <button
-        type="button"
-        className="primary-button scanner-save-action"
-        onClick={onSave}
-        disabled={isSaving || isSaved}
-      >
-        {isSaved ? (
-          <Check size={14} />
-        ) : isSaving ? (
-          <LoaderCircle size={14} className="spin" />
-        ) : (
-          <RefreshCw size={14} />
-        )}
-        {isSaved
-          ? "Saved to Journal / Signals"
-          : isSaving
-            ? "Saving signal…"
-            : "Save to Journal / Signals"}
-      </button>
-    </section>
-  );
-}
-
-function Level({
-  label,
-  value,
-  suffix = "",
-}: {
-  label: string;
-  value: number | null;
-  suffix?: string;
-}) {
-  return (
-    <div>
-      <span>{label}</span>
-      <strong className="numeric">
-        {value === null ? "—" : money(value)}
-        {suffix && value !== null ? suffix : ""}
-      </strong>
-    </div>
   );
 }
 
