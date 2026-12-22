@@ -350,9 +350,9 @@ function ScanCore({ reduceMotion }: { reduceMotion: boolean }) {
         <svg viewBox="0 0 64 64">
           <defs>
             <linearGradient id="scan-hex-fill" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#f5d0fe" />
-              <stop offset="45%" stopColor="#a855f7" />
-              <stop offset="100%" stopColor="#4c1d95" />
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="45%" stopColor="#a3a3a3" />
+              <stop offset="100%" stopColor="#262626" />
             </linearGradient>
             <filter id="scan-hex-glow" x="-60%" y="-60%" width="220%" height="220%">
               <feGaussianBlur stdDeviation="2.6" result="blur" />
@@ -365,17 +365,17 @@ function ScanCore({ reduceMotion }: { reduceMotion: boolean }) {
           <polygon
             points="32,4 56,18 56,46 32,60 8,46 8,18"
             fill="url(#scan-hex-fill)"
-            stroke="#e9d5ff"
+            stroke="#fafafa"
             strokeWidth="1.6"
             filter="url(#scan-hex-glow)"
           />
           <polygon
             points="32,13 48,22 48,42 32,51 16,42 16,22"
-            fill="rgba(9, 4, 18, 0.6)"
-            stroke="rgba(233, 213, 255, 0.7)"
+            fill="rgba(9, 9, 11, 0.65)"
+            stroke="rgba(255, 255, 255, 0.45)"
             strokeWidth="0.8"
           />
-          <circle cx="32" cy="32" r="4.6" fill="#faf5ff" filter="url(#scan-hex-glow)" />
+          <circle cx="32" cy="32" r="4.6" fill="#ffffff" filter="url(#scan-hex-glow)" />
         </svg>
       </motion.div>
     </div>
