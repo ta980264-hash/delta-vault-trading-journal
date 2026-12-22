@@ -224,9 +224,9 @@ export function ScannerResultCard({
 
       <div className="result-levels">
         <Level label="Entry" value={result.levels.entry} />
-        <Level label="Stop loss" value={result.levels.stopLoss} />
+        <Level label="Stop loss" value={result.levels.stopLoss} tag="SL" tagTone="risk" />
         <Level label="Breakeven (+1R)" value={result.execution.breakevenAt} />
-        <Level label="Take profit" value={result.levels.takeProfit} />
+        <Level label="Take profit" value={result.levels.takeProfit} tag="TP" tagTone="profit" />
         <Level
           label="R : R"
           value={result.levels.riskReward}
@@ -312,12 +312,16 @@ export function ScannerResultCard({
 
 function Level({
   label,
+  tag,
+  tagTone = "profit",
   value,
   suffix = "",
   prefix = "",
   digits = 2,
 }: {
   label: string;
+  tag?: string | undefined;
+  tagTone?: "profit" | "risk";
   value: number | null;
   suffix?: string;
   prefix?: string;
@@ -332,7 +336,10 @@ function Level({
         });
   return (
     <div>
-      <span>{label}</span>
+      <span className="level-label">
+        {tag && <b className={`level-tag ${tagTone}`}>{tag}</b>}
+        <span>{label}</span>
+      </span>
       <strong className="numeric">{value === null ? "—" : `${prefix}${formatted}${suffix}`}</strong>
     </div>
   );
@@ -442,12 +449,12 @@ function ResultZoneChart({
     >
       <defs>
         <linearGradient id="zone-profit-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--scan-violet)" stopOpacity="0.34" />
-          <stop offset="100%" stopColor="var(--scan-violet)" stopOpacity="0.1" />
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0.05" />
         </linearGradient>
         <linearGradient id="zone-risk-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--scan-risk)" stopOpacity="0.28" />
-          <stop offset="100%" stopColor="var(--scan-risk)" stopOpacity="0.1" />
+          <stop offset="0%" stopColor="#3f3f46" stopOpacity="0.72" />
+          <stop offset="100%" stopColor="#3f3f46" stopOpacity="0.34" />
         </linearGradient>
       </defs>
 

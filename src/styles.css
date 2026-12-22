@@ -75,73 +75,73 @@
 :root {
   --radius: 0.625rem;
   --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
+  --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
+  --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.208 0.042 265.755);
-  --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.984 0.003 247.858);
-  --sidebar-foreground: oklch(0.129 0.042 264.695);
-  --sidebar-primary: oklch(0.208 0.042 265.755);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.968 0.007 247.896);
-  --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
-  --sidebar-border: oklch(0.929 0.013 255.508);
-  --sidebar-ring: oklch(0.704 0.04 256.788);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0 0);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.68 0 0);
+  --chart-3: oklch(0.46 0 0);
+  --chart-4: oklch(0.32 0 0);
+  --chart-5: oklch(0.2 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
 }
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.129 0.042 264.695);
-  --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.208 0.042 265.755);
-  --card-foreground: oklch(0.984 0.003 247.858);
-  --popover: oklch(0.208 0.042 265.755);
-  --popover-foreground: oklch(0.984 0.003 247.858);
-  --primary: oklch(0.929 0.013 255.508);
-  --primary-foreground: oklch(0.208 0.042 265.755);
-  --secondary: oklch(0.279 0.041 260.031);
-  --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.279 0.041 260.031);
-  --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.279 0.041 260.031);
-  --accent-foreground: oklch(0.984 0.003 247.858);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0 0);
+  --destructive-foreground: oklch(0.985 0 0);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.551 0.027 264.364);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.208 0.042 265.755);
-  --sidebar-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.279 0.041 260.031);
-  --sidebar-accent-foreground: oklch(0.984 0.003 247.858);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.72 0 0);
+  --chart-3: oklch(0.58 0 0);
+  --chart-4: oklch(0.46 0 0);
+  --chart-5: oklch(0.34 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.922 0 0);
+  --sidebar-primary-foreground: oklch(0.205 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.551 0.027 264.364);
+  --sidebar-ring: oklch(0.556 0 0);
 }
 
 @layer base {
@@ -155,7 +155,7 @@
   }
 }
 
-/* DELTA VAULT — obsidian, frosted surfaces and precise crimson accents. */
+/* DELTA VAULT — monochrome obsidian, frosted surfaces and white/grey accents. */
 @theme inline {
   --font-sans: "Plus Jakarta Sans", sans-serif;
   --color-success: var(--success);
@@ -164,27 +164,27 @@
 }
 :root {
   color-scheme: dark;
-  --background: oklch(0.145 0.004 285);
-  --foreground: oklch(0.96 0.003 285);
-  --card: oklch(0.19 0.006 285);
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.96 0 0);
+  --card: oklch(0.19 0 0);
   --card-foreground: var(--foreground);
-  --popover: oklch(0.2 0.008 285);
+  --popover: oklch(0.2 0 0);
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.586 0.222 17.6);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.24 0.012 285);
+  --primary: oklch(0.92 0 0);
+  --primary-foreground: oklch(0.08 0 0);
+  --secondary: oklch(0.24 0 0);
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.23 0.008 285);
-  --muted-foreground: oklch(0.62 0.011 285);
-  --accent: oklch(0.38 0.14 24);
+  --muted: oklch(0.23 0 0);
+  --muted-foreground: oklch(0.62 0 0);
+  --accent: oklch(0.28 0 0);
   --accent-foreground: var(--foreground);
-  --border: oklch(0.75 0.012 285 / 0.13);
+  --border: oklch(0.75 0 0 / 0.13);
   --input: var(--border);
   --ring: var(--primary);
-  --success: oklch(0.75 0.16 165);
-  --success-foreground: oklch(0.18 0.035 165);
-  --gold: oklch(0.79 0.12 78);
-  --surface-glow: oklch(0.4 0.13 20 / 0.12);
+  --success: oklch(0.9 0 0);
+  --success-foreground: oklch(0.08 0 0);
+  --gold: oklch(0.88 0 0);
+  --surface-glow: transparent;
 }
 body {
   margin: 0;
@@ -1920,9 +1920,9 @@ blockquote {
   --border: oklch(1 0 0 / 8%);
   --input: oklch(1 0 0 / 12%);
   --ring: oklch(0.8 0 0);
-  --success: oklch(0.72 0.09 145);
+  --success: oklch(0.9 0 0);
   --success-foreground: oklch(0.08 0 0);
-  --loss: oklch(0.67 0.12 16);
+  --loss: oklch(0.72 0 0);
   --gold: oklch(0.88 0 0);
   --surface-glow: transparent;
 }
@@ -4551,11 +4551,12 @@ blockquote {
   }
 }
 
-/* XAUUSD scanner — full-screen neon scan overlay, spot-adjusted result chart and WAIT plans. */
+/* XAUUSD scanner — full-screen monochrome scan overlay, spot-adjusted result chart and WAIT plans. */
 :root {
-  --scan-violet: oklch(0.62 0.24 296);
-  --scan-violet-bright: oklch(0.82 0.17 296);
-  --scan-risk: oklch(0.64 0 0);
+  --scan-accent: oklch(0.6 0 0);
+  --scan-accent-bright: oklch(0.94 0 0);
+  --scan-risk: oklch(0.36 0 0);
+  --scan-risk-text: oklch(0.74 0 0);
 }
 
 .scanner-result-anchor {
@@ -4570,11 +4571,11 @@ blockquote {
   display: flex;
   overflow-y: auto;
   padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom));
-  color: #f5f3ff;
+  color: #f4f4f5;
   font-family: "JetBrains Mono", monospace;
   background:
-    radial-gradient(circle at 50% 16%, rgba(168, 85, 247, 0.24), transparent 44%),
-    radial-gradient(circle at 88% 92%, rgba(124, 58, 237, 0.18), transparent 46%), #040207;
+    radial-gradient(circle at 50% 16%, rgba(255, 255, 255, 0.09), transparent 44%),
+    radial-gradient(circle at 88% 92%, rgba(255, 255, 255, 0.05), transparent 46%), #050506;
 }
 .scan-overlay::before {
   content: "";
@@ -4582,8 +4583,8 @@ blockquote {
   inset: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(rgba(168, 85, 247, 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(168, 85, 247, 0.07) 1px, transparent 1px);
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
   background-size: 32px 32px;
   mask-image: radial-gradient(circle at 50% 38%, black, transparent 78%);
 }
@@ -4606,7 +4607,7 @@ blockquote {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #d8b4fe;
+  color: rgba(255, 255, 255, 0.78);
   font-size: 9.5px;
   letter-spacing: 0.16em;
 }
@@ -4614,8 +4615,8 @@ blockquote {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--scan-violet-bright);
-  box-shadow: 0 0 10px var(--scan-violet);
+  background: var(--scan-accent-bright);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.45);
   animation: scanBlink 1.4s ease-in-out infinite;
 }
 .scan-skip {
@@ -4624,18 +4625,18 @@ blockquote {
   gap: 6px;
   min-height: 38px;
   padding: 0 14px;
-  border: 1px solid rgba(192, 132, 252, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 999px;
-  background: rgba(88, 28, 135, 0.35);
-  color: #f3e8ff;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f4f4f5;
   font-family: "JetBrains Mono", monospace;
   font-size: 10px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 .scan-skip:hover {
-  border-color: rgba(233, 213, 255, 0.85);
-  background: rgba(126, 34, 206, 0.5);
+  border-color: rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.12);
 }
 .scan-top {
   display: flex;
@@ -4658,7 +4659,7 @@ blockquote {
 }
 .scan-ring-track {
   fill: none;
-  stroke: rgba(168, 85, 247, 0.18);
+  stroke: rgba(255, 255, 255, 0.14);
   stroke-width: 1.5;
 }
 .scan-ring-arc {
@@ -4666,23 +4667,23 @@ blockquote {
   stroke-linecap: round;
 }
 .scan-ring-arc.arc-a {
-  stroke: #c084fc;
+  stroke: #f5f5f5;
   stroke-width: 2.6;
   stroke-dasharray: 26 74;
-  filter: drop-shadow(0 0 5px rgba(192, 132, 252, 0.85));
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.35));
 }
 .scan-ring-arc.arc-b {
-  stroke: rgba(168, 85, 247, 0.55);
+  stroke: rgba(255, 255, 255, 0.4);
   stroke-width: 1.4;
   stroke-dasharray: 14 86;
   stroke-dashoffset: 40;
 }
 .scan-ring-arc.arc-c {
-  stroke: #a855f7;
+  stroke: #a1a1aa;
   stroke-width: 2;
   stroke-dasharray: 22 78;
   stroke-dashoffset: 20;
-  filter: drop-shadow(0 0 4px rgba(168, 85, 247, 0.8));
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.25));
 }
 .scan-hex {
   position: relative;
@@ -4702,13 +4703,13 @@ blockquote {
   min-width: 0;
 }
 .scan-timeframe {
-  color: rgba(216, 180, 254, 0.78);
+  color: rgba(255, 255, 255, 0.6);
   font-size: 8.5px;
   letter-spacing: 0.14em;
 }
 .scan-step {
   min-height: 40px;
-  color: #faf5ff;
+  color: #fafafa;
   font-family: "Plus Jakarta Sans", sans-serif;
   font-size: 14px;
   font-weight: 600;
@@ -4723,41 +4724,41 @@ blockquote {
   flex: 1 1 auto;
   height: 5px;
   border-radius: 999px;
-  background: rgba(168, 85, 247, 0.18);
+  background: rgba(255, 255, 255, 0.12);
   overflow: hidden;
 }
 .scan-progress i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #7c3aed, #e879f9);
-  box-shadow: 0 0 10px rgba(192, 132, 252, 0.8);
+  background: linear-gradient(90deg, #71717a, #fafafa);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.3);
 }
 .scan-percent {
   min-width: 38px;
-  color: #e9d5ff;
+  color: #e4e4e7;
   font-size: 12px;
   font-weight: 600;
   text-align: right;
 }
 .scan-chart {
   padding: 8px 10px 6px;
-  border: 1px solid rgba(168, 85, 247, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 12px;
-  background: rgba(12, 4, 24, 0.72);
-  box-shadow: inset 0 0 32px rgba(88, 28, 135, 0.22);
+  background: rgba(12, 12, 14, 0.85);
+  box-shadow: inset 0 0 32px rgba(255, 255, 255, 0.04);
 }
 .scan-chart-head {
   display: flex;
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 2px;
-  color: rgba(216, 180, 254, 0.75);
+  color: rgba(255, 255, 255, 0.6);
   font-size: 8px;
   letter-spacing: 0.06em;
 }
 .scan-chart-head em {
-  color: #f0abfc;
+  color: #fafafa;
   font-style: normal;
 }
 .scan-chart-svg {
@@ -4766,11 +4767,11 @@ blockquote {
   height: auto;
 }
 .scan-chart-grid {
-  stroke: rgba(168, 85, 247, 0.14);
+  stroke: rgba(255, 255, 255, 0.1);
   stroke-width: 0.5;
 }
 .scan-chart-last-line {
-  stroke: rgba(233, 213, 255, 0.35);
+  stroke: rgba(255, 255, 255, 0.3);
   stroke-width: 0.6;
   stroke-dasharray: 3 3;
 }
@@ -4779,23 +4780,23 @@ blockquote {
 }
 .scan-candle.up line,
 .scan-candle.up rect {
-  fill: #c084fc;
-  stroke: #c084fc;
+  fill: #f4f4f5;
+  stroke: #f4f4f5;
 }
 .scan-candle.up rect {
-  filter: drop-shadow(0 0 3px rgba(192, 132, 252, 0.6));
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.35));
 }
 .scan-candle.down line,
 .scan-candle.down rect {
-  fill: #5b4a80;
-  stroke: #6d5a96;
+  fill: #3f3f46;
+  stroke: #52525b;
 }
 .scan-chart-tip {
-  fill: #faf5ff;
-  filter: drop-shadow(0 0 6px #c084fc);
+  fill: #fafafa;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.6));
 }
 .scan-chart-axis {
-  fill: rgba(216, 180, 254, 0.55);
+  fill: rgba(255, 255, 255, 0.45);
   font-family: "JetBrains Mono", monospace;
   font-size: 7px;
 }
@@ -4806,7 +4807,7 @@ blockquote {
   justify-content: center;
   gap: 10px;
   min-height: 114px;
-  color: rgba(216, 180, 254, 0.6);
+  color: rgba(255, 255, 255, 0.5);
   font-size: 9px;
   letter-spacing: 0.08em;
   text-align: center;
@@ -4815,7 +4816,7 @@ blockquote {
   width: 120px;
   height: 3px;
   border-radius: 999px;
-  background: linear-gradient(90deg, transparent, #a855f7, transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent);
   animation: scanSweep 1.4s linear infinite;
 }
 .scan-panels {
@@ -4831,23 +4832,23 @@ blockquote {
   min-width: 0;
   min-height: 46px;
   padding: 7px 8px;
-  border: 1px solid rgba(168, 85, 247, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
-  background: rgba(15, 6, 28, 0.72);
+  background: rgba(18, 18, 20, 0.78);
   overflow: hidden;
 }
 .scan-panel.lit {
-  border-color: rgba(192, 132, 252, 0.55);
-  background: linear-gradient(160deg, rgba(46, 16, 80, 0.55), rgba(12, 4, 24, 0.85));
+  border-color: rgba(255, 255, 255, 0.4);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.1), rgba(18, 18, 20, 0.9));
   box-shadow:
-    0 0 18px rgba(139, 92, 246, 0.25),
-    inset 0 0 18px rgba(88, 28, 135, 0.25);
+    0 0 18px rgba(255, 255, 255, 0.08),
+    inset 0 0 18px rgba(255, 255, 255, 0.05);
 }
 .scan-panel.lit::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(115deg, transparent 35%, rgba(233, 213, 255, 0.16) 50%, transparent 65%);
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.16) 50%, transparent 65%);
   transform: translateX(-120%);
   animation: scanGlint 1.2s ease-out 1;
   pointer-events: none;
@@ -4857,14 +4858,14 @@ blockquote {
 }
 .scan-panel-title {
   overflow: hidden;
-  color: rgba(216, 180, 254, 0.7);
+  color: rgba(255, 255, 255, 0.55);
   font-size: 8px;
   letter-spacing: 0.1em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .scan-panel-value {
-  color: #faf5ff;
+  color: #fafafa;
   font-family: "Plus Jakarta Sans", sans-serif;
   font-size: 12px;
   font-weight: 700;
@@ -4872,14 +4873,14 @@ blockquote {
   overflow-wrap: anywhere;
 }
 .scan-panel-detail {
-  color: rgba(216, 180, 254, 0.78);
+  color: rgba(255, 255, 255, 0.62);
   font-size: 8.5px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
 .scan-panel-standby {
   margin-top: 4px;
-  color: rgba(168, 85, 247, 0.45);
+  color: rgba(255, 255, 255, 0.32);
   font-size: 9px;
   letter-spacing: 0.08em;
 }
@@ -4887,10 +4888,10 @@ blockquote {
   width: 100%;
   height: 22px;
   margin-top: 2px;
-  stroke: #d8b4fe;
+  stroke: #d4d4d8;
 }
 .scan-overlay-foot {
-  color: rgba(216, 180, 254, 0.45);
+  color: rgba(255, 255, 255, 0.36);
   font-size: 8px;
   letter-spacing: 0.08em;
   text-align: center;
@@ -4902,9 +4903,9 @@ blockquote {
   gap: 10px;
   margin: auto 0;
   padding: 34px 18px;
-  border: 1px solid rgba(244, 63, 94, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 14px;
-  background: rgba(30, 8, 16, 0.75);
+  background: rgba(20, 20, 22, 0.85);
   text-align: center;
 }
 .scan-error-icon {
@@ -4912,25 +4913,25 @@ blockquote {
   place-items: center;
   width: 52px;
   height: 52px;
-  border: 1px solid rgba(244, 63, 94, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 50%;
-  background: rgba(244, 63, 94, 0.14);
-  color: #fda4af;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f4f5;
 }
 .scan-error h2 {
-  color: #fff1f2;
+  color: #ffffff;
   font-family: "Plus Jakarta Sans", sans-serif;
   font-size: 18px;
 }
 .scan-error p {
-  color: #fecdd3;
+  color: #d4d4d8;
   font-family: "Plus Jakarta Sans", sans-serif;
   font-size: 13px;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 .scan-error p.scan-error-note {
-  color: rgba(253, 205, 211, 0.75);
+  color: rgba(255, 255, 255, 0.5);
   font-size: 11px;
 }
 .scan-error-actions {
@@ -4947,17 +4948,17 @@ blockquote {
   gap: 6px;
   min-height: 40px;
   padding: 0 16px;
-  border: 1px solid rgba(244, 63, 94, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.4);
   border-radius: 8px;
-  background: rgba(190, 18, 60, 0.35);
-  color: #fff1f2;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
   font-family: "JetBrains Mono", monospace;
   font-size: 11px;
 }
 .scan-close {
   border-color: rgba(255, 255, 255, 0.2);
   background: transparent;
-  color: #fecdd3;
+  color: #d4d4d8;
 }
 
 @keyframes scanBlink {
@@ -4996,13 +4997,13 @@ blockquote {
   overflow: hidden;
 }
 .scanner-result-v2.buy {
-  border-color: color-mix(in oklch, var(--success) 40%, var(--border));
+  border-color: rgba(255, 255, 255, 0.3);
 }
 .scanner-result-v2.sell {
-  border-color: color-mix(in oklch, var(--loss) 42%, var(--border));
+  border-color: rgba(255, 255, 255, 0.22);
 }
 .scanner-result-v2.wait {
-  border-color: color-mix(in oklch, var(--scan-violet) 32%, var(--border));
+  border-color: color-mix(in oklch, var(--scan-accent-bright) 18%, var(--border));
 }
 .result-head {
   display: flex;
@@ -5022,10 +5023,10 @@ blockquote {
   align-items: center;
   gap: 6px;
   padding: 5px 10px;
-  border: 1px solid color-mix(in oklch, var(--scan-violet-bright) 45%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 999px;
-  background: color-mix(in oklch, var(--scan-violet) 14%, transparent);
-  color: var(--scan-violet-bright);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--scan-accent-bright);
   font-family: "JetBrains Mono", monospace;
   font-size: 9px;
   letter-spacing: 0.08em;
@@ -5035,8 +5036,8 @@ blockquote {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--scan-violet-bright);
-  box-shadow: 0 0 8px var(--scan-violet);
+  background: var(--scan-accent-bright);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
 }
 .result-hero {
   display: flex;
@@ -5060,22 +5061,22 @@ blockquote {
   line-height: 1;
 }
 .verdict-badge.buy {
-  border-color: color-mix(in oklch, var(--success) 45%, transparent);
-  background: color-mix(in oklch, var(--success) 12%, transparent);
-  color: var(--success);
-  box-shadow: 0 0 34px color-mix(in oklch, var(--success) 22%, transparent);
+  border-color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  box-shadow: 0 0 28px rgba(255, 255, 255, 0.12);
 }
 .verdict-badge.sell {
-  border-color: color-mix(in oklch, var(--loss) 45%, transparent);
-  background: color-mix(in oklch, var(--loss) 12%, transparent);
-  color: var(--loss);
-  box-shadow: 0 0 34px color-mix(in oklch, var(--loss) 22%, transparent);
+  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.03);
+  color: #d4d4d8;
+  box-shadow: none;
 }
 .verdict-badge.wait {
-  border-color: color-mix(in oklch, var(--scan-violet-bright) 40%, transparent);
-  background: color-mix(in oklch, var(--scan-violet) 12%, transparent);
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.04);
   color: var(--foreground);
-  box-shadow: 0 0 30px color-mix(in oklch, var(--scan-violet) 20%, transparent);
+  box-shadow: none;
 }
 .verdict-side {
   display: grid;
@@ -5105,10 +5106,10 @@ blockquote {
 }
 .score-ring-fill {
   fill: none;
-  stroke: var(--scan-violet-bright);
+  stroke: var(--scan-accent-bright);
   stroke-width: 5;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 4px color-mix(in oklch, var(--scan-violet) 70%, transparent));
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.3));
 }
 .score-ring-row strong {
   font-family: "JetBrains Mono", monospace;
@@ -5165,7 +5166,7 @@ blockquote {
   letter-spacing: 0.08em;
 }
 .result-basis {
-  color: var(--scan-violet-bright);
+  color: var(--scan-accent-bright);
 }
 .result-zone-chart {
   display: block;
@@ -5211,18 +5212,18 @@ blockquote {
   stroke-width: 1.2;
 }
 .rz-level.tp line {
-  stroke: var(--scan-violet-bright);
+  stroke: #e4e4e7;
 }
 .rz-level.entry line {
   stroke: #ffffff;
 }
 .rz-level.sl line {
-  stroke: var(--scan-risk);
+  stroke: var(--scan-risk-text);
 }
 .rz-level.vah line,
 .rz-level.poc line,
 .rz-level.val line {
-  stroke: rgba(216, 180, 254, 0.55);
+  stroke: rgba(255, 255, 255, 0.45);
 }
 .rz-level-tag-bg {
   fill: rgba(8, 8, 10, 0.97);
@@ -5245,7 +5246,7 @@ blockquote {
 }
 .rz-level.tp .rz-level-tag,
 .rz-level.tp .rz-level-tag-label {
-  fill: var(--scan-violet-bright);
+  fill: #ffffff;
 }
 .rz-level.entry .rz-level-tag,
 .rz-level.entry .rz-level-tag-label {
@@ -5253,7 +5254,7 @@ blockquote {
 }
 .rz-level.sl .rz-level-tag,
 .rz-level.sl .rz-level-tag-label {
-  fill: var(--scan-risk);
+  fill: var(--scan-risk-text);
 }
 .rz-level.vah .rz-level-tag,
 .rz-level.poc .rz-level-tag,
@@ -5261,7 +5262,7 @@ blockquote {
 .rz-level.vah .rz-level-tag-label,
 .rz-level.poc .rz-level-tag-label,
 .rz-level.val .rz-level-tag-label {
-  fill: rgba(216, 180, 254, 0.8);
+  fill: rgba(255, 255, 255, 0.62);
 }
 .rz-time-label {
   fill: rgba(255, 255, 255, 0.4);
@@ -5287,12 +5288,12 @@ blockquote {
   border-radius: 2px;
 }
 .legend-profit {
-  border: 1px solid var(--scan-violet-bright);
-  background: color-mix(in oklch, var(--scan-violet) 55%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.28);
 }
 .legend-risk {
-  border: 1px solid var(--scan-risk);
-  background: color-mix(in oklch, var(--scan-risk) 40%, transparent);
+  border: 1px solid #52525b;
+  background: #3f3f46;
 }
 .legend-entry {
   background: #fff;
@@ -5302,7 +5303,7 @@ blockquote {
 .legend-val {
   height: 2px !important;
   border-radius: 0 !important;
-  background: rgba(216, 180, 254, 0.7);
+  background: rgba(255, 255, 255, 0.5);
 }
 .result-levels {
   display: grid;
@@ -5326,6 +5327,24 @@ blockquote {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+.result-levels .level-label {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.result-levels .level-tag {
+  padding: 1px 5px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 4px;
+  color: #ffffff;
+  font-style: normal;
+  font-weight: 700;
+}
+.result-levels .level-tag.risk {
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #d4d4d8;
+}
 .result-levels strong {
   color: var(--foreground);
   font-size: 15px;
@@ -5333,11 +5352,11 @@ blockquote {
   overflow-wrap: anywhere;
 }
 .result-levels > div:last-child strong {
-  color: var(--scan-violet-bright);
+  color: var(--scan-accent-bright);
 }
 .result-wait-note {
   padding: 10px 12px;
-  border: 1px dashed color-mix(in oklch, var(--scan-violet-bright) 35%, transparent);
+  border: 1px dashed rgba(255, 255, 255, 0.2);
   border-radius: 8px;
   color: var(--muted-foreground);
   font-size: 11.5px;
@@ -5364,7 +5383,7 @@ blockquote {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: var(--scan-violet-bright);
+  color: var(--scan-accent-bright);
   font-family: "JetBrains Mono", monospace;
   font-size: 9px;
   letter-spacing: 0.1em;
@@ -5380,10 +5399,10 @@ blockquote {
   flex-direction: column;
   gap: 8px;
   padding: 14px;
-  border: 1px solid color-mix(in oklch, var(--scan-violet-bright) 32%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 12px;
   background:
-    linear-gradient(155deg, color-mix(in oklch, var(--scan-violet) 16%, transparent), transparent 70%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.06), transparent 70%),
     var(--background);
 }
 .mentor-burmese {
@@ -5422,10 +5441,10 @@ blockquote {
   background: var(--background);
 }
 .wait-plan.buy {
-  border-color: color-mix(in oklch, var(--success) 32%, var(--border));
+  border-color: rgba(255, 255, 255, 0.34);
 }
 .wait-plan.sell {
-  border-color: color-mix(in oklch, var(--loss) 32%, var(--border));
+  border-color: rgba(255, 255, 255, 0.2);
 }
 .wait-plan header {
   display: flex;
@@ -5449,10 +5468,10 @@ blockquote {
   letter-spacing: 0.06em;
 }
 .wait-dir.buy {
-  color: var(--success);
+  color: #ffffff;
 }
 .wait-dir.sell {
-  color: var(--loss);
+  color: #d4d4d8;
 }
 .wait-scenarios {
   display: grid;
