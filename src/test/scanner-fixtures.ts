@@ -61,6 +61,7 @@ export function buildScanResponse(
     candles?: MarketCandle[];
     basis?: number;
     sessionOpen?: boolean;
+    delayed?: boolean;
   } = {},
 ): ScannerScanResponse {
   const candles = options.candles ?? sweepCandles();
@@ -75,6 +76,7 @@ export function buildScanResponse(
     activeSession: "London",
     timeframe: "15M",
     basisOffset: basis,
+    ...(options.delayed ? { delayed: true } : {}),
   });
   const insights = buildScannerInsights({ candles: spotCandles, analysis, timeframe: "15M" });
   const futuresClose = candles.at(-1)!.close;

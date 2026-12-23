@@ -7,6 +7,7 @@ import type {
   ScannerScanResponse,
   ScannerTimeframe,
 } from "@/lib/scanner-analysis";
+import { useLanguage } from "@/lib/i18n";
 
 type OverlayStage = "boot" | "candles" | "panels" | "final";
 
@@ -48,6 +49,7 @@ export function ScannerScanOverlay({
   onClose: (skipped: boolean) => void;
   onRetry?: () => void;
 }) {
+  const { t, isBurmese } = useLanguage();
   const reduceMotion = useReducedMotion();
   const [stage, setStage] = useState<OverlayStage>("boot");
   const [reveal, setReveal] = useState(0);
@@ -114,8 +116,19 @@ export function ScannerScanOverlay({
   }, [stage, data, error, litPanels, close]);
 
   const panels = useMemo<PanelEntry[]>(() => {
-    if (!data)
-      return PANEL_STEPS.map((title, index) => ({
+    const steps = isBurmese
+      ? [
+          "Kalman filter လမ်းကြောင်း",
+          "Monte Carlo လမ်းကြောင်းများ",
+          "Volatility · ATR / GARCH(1,1)",
+          "Z-score သွေဖည်မှု",
+          "Market regime",
+          "Volume profile · POC / VAH / VAL",
+          "News gate စစ်ဆေးမှု",
+        ]
+      : [...PANEL_STEPS];
+    if (!data || !data.panels)
+      return steps.map((title, index) => ({
         key: `pending-${index}`,
         title,
         value: "",
@@ -123,56 +136,86 @@ export function ScannerScanOverlay({
       }));
     const { kalman, monteCarlo, volatility, zScore, regime, volumeProfile, news } = data.panels;
     const newsEvent = news.event;
+    const kalmanLabelMy =
+      kalman.trend === "up"
+        ? "အထက်သို့ တက်နေသည်"
+        : kalman.trend === "down"
+          ? "အောက်သို့ ကျနေသည်"
+          : "ဘေးတိုက်";
+    const regimeLabelMy =
+      regime.code === "trend-up"
+        ? "အထက်သို့ တက်နေသော လမ်းကြောင်း"
+        : regime.code === "trend-down"
+          ? "အောက်သို့ ကျနေသော လမ်းကြောင်း"
+          : regime.code === "volatile"
+            ? "Volatility မြင့်တက်နေချိန်"
+            : "Range / mean-reversion";
+    const newsLabelMy =
+      news.label === "Clear"
+        ? "Clear"
+        : news.label === "Caution"
+          ? "Caution"
+          : news.label === "Stale"
+            ? "နောက်ကျ / မရနိုင်ပါ"
+            : "Blocked";
     return [
       {
         key: "kalman",
-        title: "KALMAN FILTER TREND",
-        value: kalman.label,
-        detail: `smoothed ${fmt(kalman.smoothed)} · slope ${kalman.slope >= 0 ? "+" : "−"}${Math.abs(kalman.slope).toFixed(2)}/bar`,
+        title: isBurmese ? steps[0]! : "KALMAN FILTER TREND",
+        value: isBurmese ? kalmanLabelMy : kalman.label,
+        detail: `${isBurmese ? "smoothed" : "smoothed"} ${fmt(kalman.smoothed)} · slope ${kalman.slope >= 0 ? "+" : "−"}${Math.abs(kalman.slope).toFixed(2)}/bar`,
       },
       {
         key: "monte-carlo",
-        title: "MONTE CARLO PATHS",
-        value: `${Math.round(monteCarlo.upProbability * 100)}% up · ${monteCarlo.horizon} bars`,
+        title: isBurmese ? steps[1]! : "MONTE CARLO PATHS",
+        value: isBurmese
+          ? `အထက်သို့ ${Math.round(monteCarlo.upProbability * 100)}% · ${monteCarlo.horizon} bars`
+          : `${Math.round(monteCarlo.upProbability * 100)}% up · ${monteCarlo.horizon} bars`,
         detail: `P5 ${fmt(monteCarlo.p05)} · P95 ${fmt(monteCarlo.p95)}`,
         sparkline: monteCarlo.paths,
       },
       {
         key: "volatility",
-        title: "VOLATILITY · ATR / GARCH",
+        title: isBurmese ? steps[2]! : "VOLATILITY · ATR / GARCH",
         value: `ATR ${volatility.atrPercent.toFixed(2)}%`,
-        detail: `GARCH σ ${volatility.garchPercent.toFixed(3)}% · ${volatility.state}`,
+        detail: `GARCH σ ${volatility.garchPercent.toFixed(3)}% · ${isBurmese ? (volatility.state === "elevated" ? "မြင့်မားသည်" : volatility.state === "calm" ? "တည်ငြိမ်သည်" : "ပုံမှန်") : volatility.state}`,
       },
       {
         key: "zscore",
-        title: "Z-SCORE (20 BAR)",
+        title: isBurmese ? steps[3]! : "Z-SCORE (20 BAR)",
         value: `${zScore.value >= 0 ? "+" : "−"}${Math.abs(zScore.value).toFixed(2)}`,
-        detail: `${zScore.label} · mean ${fmt(zScore.mean)}`,
+        detail: `${isBurmese ? "mean" : zScore.label} ${fmt(zScore.mean)}`,
       },
       {
         key: "regime",
-        title: "MARKET REGIME",
-        value: regime.label,
-        detail: `ATR ${volatility.atrRatio.toFixed(2)}× 50-bar average`,
+        title: isBurmese ? steps[4]! : "MARKET REGIME",
+        value: isBurmese ? regimeLabelMy : regime.label,
+        detail: isBurmese
+          ? `ATR သည် 50-bar ပျမ်းမျှ၏ ${volatility.atrRatio.toFixed(2)} ဆ`
+          : `ATR ${volatility.atrRatio.toFixed(2)}× 50-bar average`,
       },
       {
         key: "volume-profile",
-        title: "VOLUME PROFILE",
+        title: isBurmese ? steps[5]! : "VOLUME PROFILE",
         value: `POC ${fmt(volumeProfile.poc)}`,
         detail: `VAH ${fmt(volumeProfile.vah)} · VAL ${fmt(volumeProfile.val)}`,
       },
       {
         key: "news",
-        title: "NEWS GATE",
-        value: news.label,
+        title: isBurmese ? steps[6]! : "NEWS GATE",
+        value: isBurmese ? newsLabelMy : news.label,
         detail: newsEvent
           ? newsEvent.title
           : news.clear
-            ? "No high-impact USD catalyst in the window"
-            : "News feed unavailable — gate fails closed",
+            ? isBurmese
+              ? "Gate window အတွင်း high-impact USD သတင်း မရှိပါ"
+              : "No high-impact USD catalyst in the window"
+            : isBurmese
+              ? "News feed မရနိုင်ပါ — gate ပိတ်ထားသည်"
+              : "News feed unavailable — gate fails closed",
       },
     ];
-  }, [data]);
+  }, [data, isBurmese]);
 
   const progress = error
     ? 100
@@ -185,28 +228,51 @@ export function ScannerScanOverlay({
           : 100;
 
   const lastCandle = data?.candles.at(-1);
+  const panelSteps = isBurmese
+    ? [
+        "Kalman filter လမ်းကြောင်း",
+        "Monte Carlo လမ်းကြောင်းများ",
+        "Volatility · ATR / GARCH(1,1)",
+        "Z-score သွေဖည်မှု",
+        "Market regime",
+        "Volume profile · POC / VAH / VAL",
+        "News gate စစ်ဆေးမှု",
+      ]
+    : PANEL_STEPS;
   const stepText = error
-    ? "Scan failed — no signal was issued."
+    ? t("Scan failed — no signal was issued.", "Scan မအောင်မြင်ပါ — signal မထုတ်ပါ။")
     : stage === "boot"
-      ? "Waking the scanner core"
+      ? t("Waking the scanner core", "Scanner core ကို နှိုးနေသည်")
       : stage === "candles"
         ? data && lastCandle
-          ? `Drawing ${timeframe} candles · Spot (adjusted) ${fmt(lastCandle.close)}`
-          : "Fetching live GC=F candles, spot quote and news gate"
+          ? t(
+              `Drawing ${timeframe} candles · ${data.spot?.label ?? "Spot (adjusted)"} ${fmt(lastCandle.close)}`,
+              `${timeframe} candle များ ရေးဆွဲနေသည် · ${data.spot?.label ?? "Spot (adjusted)"} ${fmt(lastCandle.close)}`,
+            )
+          : t(
+              `Fetching ${timeframe} XAUUSD candles, spot quote and news gate · DELAYED data`,
+              `${timeframe} XAUUSD candle၊ spot quote နှင့် news gate ကို ရယူနေသည် · DELAYED data`,
+            )
         : stage === "panels"
-          ? `${PANEL_STEPS[Math.min(litPanels, PANEL_COUNT - 1)]}…`
-          : "Compiling verdict and spot-adjusted levels";
+          ? `${panelSteps[Math.min(litPanels, PANEL_COUNT - 1)]}…`
+          : t(
+              "Compiling verdict and spot-adjusted levels",
+              "Verdict နှင့် level များကို စုစည်းနေသည်",
+            );
 
-  const spotLine = data
-    ? `${data.spot.label} ${fmt(data.spot.spotPrice)} · basis ${fmt(data.spot.basis)}`
-    : "Waiting for live OHLCV";
+  const spot = data?.spot;
+  const spotLine = spot
+    ? spot.adjusted
+      ? `${spot.label} ${fmt(spot.spotPrice)} · basis ${fmt(spot.basis)} · ${t("DELAYED data", "DELAYED data")}`
+      : `${spot.label} ${fmt(spot.spotPrice)}`
+    : t("Waiting for OHLCV data", "OHLCV data ကို စောင့်နေသည်");
 
   return (
     <motion.div
       className="scan-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="XAUUSD market scan in progress"
+      aria-label={t("XAUUSD market scan in progress", "XAUUSD market scan လုပ်ဆောင်နေသည်")}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -219,7 +285,7 @@ export function ScannerScanOverlay({
             DELTA VAULT · SCAN CORE
           </span>
           <button ref={skipRef} type="button" className="scan-skip" onClick={() => close(true)}>
-            Skip <SkipForward size={14} />
+            {t("Skip", "ကျော်ရန်")} <SkipForward size={14} />
           </button>
         </header>
 
@@ -228,19 +294,22 @@ export function ScannerScanOverlay({
             <div className="scan-error-icon">
               <AlertTriangle size={26} />
             </div>
-            <h2>Scan could not complete</h2>
+            <h2>{t("Scan could not complete", "Scan ကို မပြီးမြောက်နိုင်ပါ")}</h2>
             <p>{error.message}</p>
             <p className="scan-error-note">
-              No signal was issued and no levels were shown. Check the live feeds and try again.
+              {t(
+                "No signal was issued and no levels were shown. Check the live feeds and try again.",
+                "Signal မထုတ်ခဲ့ပါ၊ level များလည်း မပြပါ။ Live feed များကို စစ်ဆေးပြီး ထပ်ကြိုးစားပါ။",
+              )}
             </p>
             <div className="scan-error-actions">
               {onRetry && (
                 <button type="button" className="scan-retry" onClick={onRetry}>
-                  <RotateCw size={14} /> Try again
+                  <RotateCw size={14} /> {t("Try again", "ထပ်ကြိုးစားရန်")}
                 </button>
               )}
               <button type="button" className="scan-close" onClick={() => close(true)}>
-                Close
+                {t("Close", "ပိတ်ရန်")}
               </button>
             </div>
           </div>
@@ -249,7 +318,14 @@ export function ScannerScanOverlay({
             <div className="scan-top">
               <ScanCore reduceMotion={Boolean(reduceMotion)} />
               <div className="scan-status">
-                <span className="scan-timeframe">{timeframe} · XAUUSD · GC=F → SPOT</span>
+                <span className="scan-timeframe">
+                  {timeframe} · XAUUSD ·{" "}
+                  {data?.market.delayed
+                    ? t("DELAYED data · GC=F → SPOT", "DELAYED data · GC=F → SPOT")
+                    : data?.spot?.adjusted
+                      ? "GC=F → SPOT"
+                      : "LIVE SPOT"}
+                </span>
                 <p className="scan-step" aria-live="polite">
                   {stepText}
                 </p>
@@ -257,7 +333,7 @@ export function ScannerScanOverlay({
                   <div
                     className="scan-progress"
                     role="progressbar"
-                    aria-label="Scan progress"
+                    aria-label={t("Scan progress", "Scan လုပ်ဆောင်မှု တိုးတက်မှု")}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={Math.round(progress)}
@@ -300,7 +376,9 @@ export function ScannerScanOverlay({
                         {panel.sparkline && <MonteCarloSpark paths={panel.sparkline} />}
                       </>
                     ) : (
-                      <span className="scan-panel-standby">awaiting data</span>
+                      <span className="scan-panel-standby">
+                        {t("awaiting data", "data စောင့်နေသည်")}
+                      </span>
                     )}
                   </motion.div>
                 );
@@ -308,7 +386,12 @@ export function ScannerScanOverlay({
             </div>
 
             <footer className="scan-overlay-foot">
-              <span>Real OHLCV only · GC=F basis-adjusted to spot · no simulated numbers</span>
+              <span>
+                {t(
+                  "Real OHLCV only · live spot or basis-adjusted feed · no simulated numbers",
+                  "Real OHLCV သာ · live spot သို့မဟုတ် basis-adjusted feed · အတုနံပါတ်များ မပါပါ",
+                )}
+              </span>
             </footer>
           </>
         )}
@@ -393,6 +476,7 @@ function ScanCandleChart({
   timeframe: ScannerTimeframe;
   spotLine: string;
 }) {
+  const { t } = useLanguage();
   const width = 340;
   const height = 118;
   const padX = 8;
@@ -405,12 +489,15 @@ function ScanCandleChart({
     return (
       <div className="scan-chart">
         <div className="scan-chart-head">
-          <span>{timeframe} CANDLES</span>
+          <span>{t(`${timeframe} CANDLES`, `${timeframe} candle များ`)}</span>
           <span>{spotLine}</span>
         </div>
         <div className="scan-chart-empty" role="status">
           <span className="scan-chart-empty-bar" aria-hidden="true" />
-          Waiting for completed OHLCV candles…
+          {t(
+            "Waiting for completed OHLCV candles…",
+            "ပြီးစီးသော OHLCV candle များကို စောင့်နေသည်…",
+          )}
         </div>
       </div>
     );
@@ -432,7 +519,7 @@ function ScanCandleChart({
     <div className="scan-chart">
       <div className="scan-chart-head">
         <span>
-          {timeframe} CANDLES{" "}
+          {t(`${timeframe} CANDLES`, `${timeframe} candle များ`)}{" "}
           <em>
             {visibleCount}/{candles.length}
           </em>
@@ -443,7 +530,10 @@ function ScanCandleChart({
         className="scan-chart-svg"
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`${timeframe} spot-adjusted candlestick chart drawing from real OHLCV data`}
+        aria-label={t(
+          `${timeframe} candlestick chart drawing from real OHLCV data`,
+          `${timeframe} candle chart — real OHLCV data မှ ရေးဆွဲထားသည်`,
+        )}
       >
         {[0.25, 0.5, 0.75].map((ratio) => (
           <line

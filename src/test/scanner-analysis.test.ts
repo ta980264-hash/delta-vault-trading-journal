@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { analyzeCzt, type MarketCandle, type ScannerTimeframe } from "@/lib/scanner-analysis";
+import {
+  analyzeCzt,
+  isScannerScanTimeframe,
+  type MarketCandle,
+  type ScannerTimeframe,
+} from "@/lib/scanner-analysis";
 
 const now = new Date("2026-12-21T10:00:00.000Z");
 
@@ -39,6 +44,7 @@ function analyze(
     timeframe?: ScannerTimeframe;
     plan?: { entry: number; stopLoss: number; takeProfit: number };
     cvdBias?: "bullish" | "bearish" | "neutral";
+    delayed?: boolean;
   } = {},
 ) {
   return analyzeCzt({
@@ -52,6 +58,7 @@ function analyze(
     timeframe: options.timeframe ?? "15M",
     ...(options.plan ? { plan: options.plan } : {}),
     ...(options.cvdBias ? { cvdBias: options.cvdBias } : {}),
+    ...(options.delayed ? { delayed: true } : {}),
   });
 }
 
@@ -119,5 +126,33 @@ describe("CZT scanner risk gates", () => {
     });
     expect(result.context.requestedTimeframe).toBe("4H");
     expect(result.market.timeframe).toBe("4h");
+  });
+
+  it("scans fresh delayed 15M candles and labels them as delayed data", () => {
+    const result = analyze({ delayed: true });
+    expect(result.verdict).toBe("BUY");
+    expect(result.market.delayed).toBe(true);
+    expect(result.reasoning.condition).toContain("DELAYED data");
+    expect(result.blockingReasons.some((reason) => reason.includes("delayed"))).toBe(false);
+  });
+
+  it("still blocks a delayed candle that is outside the freshness window", () => {
+    const stale = candlesWithSweep().map((candle) => ({
+      ...candle,
+      time: candle.time - 3_600,
+    }));
+    const result = analyze({ candles: stale, delayed: true });
+    expect(result.verdict).toBe("WAIT");
+    expect(result.checks.dataFresh).toBe(false);
+    expect(result.reasoning.condition).toContain("outside the freshness window");
+  });
+
+  it("keeps 1M/5M chart-only and scans 15M and higher", () => {
+    expect(isScannerScanTimeframe("1M")).toBe(false);
+    expect(isScannerScanTimeframe("5M")).toBe(false);
+    expect(isScannerScanTimeframe("15M")).toBe(true);
+    expect(isScannerScanTimeframe("1H")).toBe(true);
+    expect(isScannerScanTimeframe("4H")).toBe(true);
+    expect(isScannerScanTimeframe("1D")).toBe(true);
   });
 });

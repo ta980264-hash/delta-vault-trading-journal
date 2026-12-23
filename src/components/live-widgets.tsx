@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { Clock3, Gauge, ShieldCheck } from "lucide-react";
 import { formatCountdown, getMarketSession } from "@/lib/market-session";
 import { localDateKey, useDailyRiskLimit, useTrades } from "@/lib/trades";
+import { useLanguage } from "@/lib/i18n";
 
 type FearGreedReading = { score: number; classification: string; updatedAt: string };
 
 export function FearGreedWidget() {
+  const { t } = useLanguage();
   const [reading, setReading] = useState<FearGreedReading | null>(null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -44,26 +46,61 @@ export function FearGreedWidget() {
               {reading.score} <small>· {reading.classification}</small>
             </>
           ) : (
-            <small>{failed ? "Unavailable" : "Loading live index…"}</small>
+            <small>
+              {failed
+                ? t("Unavailable", "မရနိုင်ပါ")
+                : t("Loading live index…", "Live index ရယူနေသည်…")}
+            </small>
           )}
         </strong>
         {failed && reading && (
-          <small className="widget-status">Showing last received reading</small>
+          <small className="widget-status">
+            {t("Showing last received reading", "နောက်ဆုံးရရှိသည့် ဖတ်ချက်ကို ပြသနေသည်")}
+          </small>
         )}
       </div>
       <button
         className={`live-badge ${failed ? "stale" : ""}`}
         type="button"
         onClick={() => setRetry((count) => count + 1)}
-        aria-label="Refresh Fear and Greed Index"
+        aria-label={t("Refresh Fear and Greed Index", "Fear and Greed Index ပြန်လည်ရယူရန်")}
       >
-        {failed ? "RETRY" : "LIVE"}
+        {failed ? t("RETRY", "ထပ်စမ်းရန်") : "LIVE"}
       </button>
     </article>
   );
 }
 
+function sessionStatusLabel(status: string, t: (english: string, burmese: string) => string) {
+  switch (status) {
+    case "Active":
+      return t("Active", "ပွင့်နေသည်");
+    case "High Volatility":
+      return t("High Volatility", "အပြောင်းအလဲ များသည်");
+    case "Low Liquidity":
+      return t("Low Liquidity", "Liquidity နည်းသည်");
+    case "Weekend":
+      return t("Weekend", "စနေ / တနင်္ဂနွေ");
+    default:
+      return status;
+  }
+}
+
+function sessionCountdownLabel(label: string, t: (english: string, burmese: string) => string) {
+  switch (label) {
+    case "Market reopens":
+      return t("Market reopens", "ဈေးကွက် ပြန်ဖွင့်ချိန်");
+    case "Session changes":
+      return t("Session changes", "Session ပြောင်းချိန်");
+    case "Tokyo session opens":
+      return t("Tokyo session opens", "Tokyo session ဖွင့်ချိန်");
+    default:
+      return label;
+  }
+}
+
 export function ActiveSessionWidget() {
+  const { t } = useLanguage();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60 * 1000);
@@ -76,23 +113,25 @@ export function ActiveSessionWidget() {
         <Clock3 size={15} />
       </span>
       <div className="pulse-widget-content">
-        <span className="pulse-label">ACTIVE SESSION</span>
+        <span className="pulse-label">{t("ACTIVE SESSION", "လက်ရှိ SESSION")}</span>
         <strong>
-          {session.name} <small>· {session.status}</small>
+          {session.name} <small>· {sessionStatusLabel(session.status, t)}</small>
         </strong>
         <small className="widget-status">
-          UTC {session.utcTime} · Local {session.localTime} · {session.countdownLabel}{" "}
+          UTC {session.utcTime} · {t("Local", "ဒေသစံတော်ချိန်")} {session.localTime} ·{" "}
+          {sessionCountdownLabel(session.countdownLabel, t)}{" "}
           {formatCountdown(session.countdownMinutes)}
         </small>
       </div>
       <span className={`session-live-badge ${session.closed ? "closed" : ""}`}>
-        {session.closed ? "CLOSED" : "LIVE"}
+        {session.closed ? t("CLOSED", "ပိတ်") : "LIVE"}
       </span>
     </article>
   );
 }
 
 export function DailyRiskWidget() {
+  const { t } = useLanguage();
   const trades = useTrades();
   const [limit, setLimit] = useDailyRiskLimit();
   const [now, setNow] = useState(() => new Date());
@@ -112,19 +151,30 @@ export function DailyRiskWidget() {
         <ShieldCheck size={15} />
       </span>
       <div className="pulse-widget-content">
-        <span className="pulse-label">DAILY RISK GUARD</span>
+        <span className="pulse-label">{t("DAILY RISK GUARD", "နေ့စဉ် RISK GUARD")}</span>
         <strong className="numeric">
-          {remaining.toFixed(2)}% <small>remaining</small>
+          {remaining.toFixed(2)}% <small>{t("remaining", "ကျန်ရှိ")}</small>
         </strong>
         <small className="widget-status">
-          {used.toFixed(2)}% loss risk logged today ·{" "}
-          {overLimit > 0 ? `${overLimit.toFixed(2)}% over limit` : `${limit.toFixed(2)}% max`}
+          {t(
+            `${used.toFixed(2)}% loss risk logged today ·`,
+            `ယနေ့ မှတ်တမ်းတင်ထားသော loss risk ${used.toFixed(2)}% ·`,
+          )}{" "}
+          {overLimit > 0
+            ? t(
+                `${overLimit.toFixed(2)}% over limit`,
+                `ကန့်သတ်ချက် ${overLimit.toFixed(2)}% ကျော်နေသည်`,
+              )
+            : t(`${limit.toFixed(2)}% max`, `အများဆုံး ${limit.toFixed(2)}%`)}
         </small>
       </div>
       <label className="risk-limit-control">
         <span>MAX</span>
         <input
-          aria-label="Daily max loss limit percent"
+          aria-label={t(
+            "Daily max loss limit percent",
+            "နေ့စဉ် အများဆုံး loss ကန့်သတ်ချက် ရာခိုင်နှုန်း",
+          )}
           type="number"
           min="0.1"
           max="100"

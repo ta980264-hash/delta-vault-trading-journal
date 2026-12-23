@@ -20,8 +20,103 @@ export type ScannerPlan = {
   takeProfit: number;
 };
 
-export type ScannerTimeframe = "15M" | "1H" | "4H" | "1D";
-type EngineTimeframe = "15m" | "1h" | "4h" | "1d";
+export type ScannerTimeframe = "1M" | "3M" | "5M" | "15M" | "1H" | "4H" | "1D";
+export type EngineTimeframe = "1m" | "3m" | "5m" | "15m" | "1h" | "4h" | "1d";
+
+export const SCANNER_TIMEFRAMES: readonly ScannerTimeframe[] = [
+  "1M",
+  "3M",
+  "5M",
+  "15M",
+  "1H",
+  "4H",
+  "1D",
+];
+
+// Automated scans stay disabled on 1M, 3M and 5M (chart-only without a live feed).
+export const SCANNER_SCAN_TIMEFRAMES: readonly ScannerTimeframe[] = ["15M", "1H", "4H", "1D"];
+
+// Screenshot scan is available on every chart timeframe, including 1M, 3M and 5M.
+export const SCANNER_SCREENSHOT_TIMEFRAMES: readonly ScannerTimeframe[] = SCANNER_TIMEFRAMES;
+
+export function isScannerScanTimeframe(value: unknown): value is ScannerTimeframe {
+  return (
+    typeof value === "string" && (SCANNER_SCAN_TIMEFRAMES as readonly string[]).includes(value)
+  );
+}
+
+export function isScreenshotTimeframe(value: unknown): value is ScannerTimeframe {
+  return (
+    typeof value === "string" &&
+    (SCANNER_SCREENSHOT_TIMEFRAMES as readonly string[]).includes(value)
+  );
+}
+
+export const timeframeSeconds: Record<ScannerTimeframe, number> = {
+  "1M": 60,
+  "3M": 180,
+  "5M": 300,
+  "15M": 900,
+  "1H": 3600,
+  "4H": 14_400,
+  "1D": 86_400,
+};
+
+export const intervalSeconds: Record<EngineTimeframe, number> = {
+  "1m": 60,
+  "3m": 180,
+  "5m": 300,
+  "15m": 900,
+  "1h": 3600,
+  "4h": 14_400,
+  "1d": 86_400,
+};
+
+export const frameCode: Record<ScannerTimeframe, EngineTimeframe> = {
+  "1M": "1m",
+  "3M": "3m",
+  "5M": "5m",
+  "15M": "15m",
+  "1H": "1h",
+  "4H": "4h",
+  "1D": "1d",
+};
+
+export function isScannerTimeframe(value: unknown): value is ScannerTimeframe {
+  return typeof value === "string" && (SCANNER_TIMEFRAMES as readonly string[]).includes(value);
+}
+
+export type NewsGateWindow = {
+  blockBeforeMs: number;
+  cautionMs: number;
+  monitorMs: number;
+};
+
+const minute = 60_000;
+const hour = 60 * minute;
+
+// The news gate scales with the selected timeframe: a 1M scan only cares about releases
+// around the next few minutes, while a 1D scan keeps a full session clear.
+export const newsGateWindows: Record<ScannerTimeframe, NewsGateWindow> = {
+  "1M": { blockBeforeMs: 5 * minute, cautionMs: 10 * minute, monitorMs: 30 * minute },
+  "3M": { blockBeforeMs: 10 * minute, cautionMs: 20 * minute, monitorMs: hour },
+  "5M": { blockBeforeMs: 10 * minute, cautionMs: 20 * minute, monitorMs: hour },
+  "15M": { blockBeforeMs: 15 * minute, cautionMs: 30 * minute, monitorMs: hour },
+  "1H": { blockBeforeMs: 30 * minute, cautionMs: hour, monitorMs: 3 * hour },
+  "4H": { blockBeforeMs: hour, cautionMs: 2 * hour, monitorMs: 8 * hour },
+  "1D": { blockBeforeMs: 2 * hour, cautionMs: 4 * hour, monitorMs: 24 * hour },
+};
+
+export function newsGateWindow(timeframe: ScannerTimeframe): NewsGateWindow {
+  return newsGateWindows[timeframe];
+}
+
+export function freshnessLimitSeconds(timeframe: ScannerTimeframe): number {
+  const interval = timeframeSeconds[timeframe];
+  // The latest completed daily candle can legitimately be Friday's until Tuesday's close.
+  if (timeframe === "1D") return interval * 4 + 3600;
+  return Math.max(interval * 2 + 30, 150);
+}
 
 export type ScannerAnalysis = {
   verdict: "BUY" | "SELL" | "WAIT";
@@ -54,6 +149,7 @@ export type ScannerAnalysis = {
     cvdProxy: number;
     volumeDeltaProxy: number;
     stale: boolean;
+    delayed: boolean;
   };
   checks: {
     sessionOpen: boolean;
@@ -77,18 +173,6 @@ export type ScannerAnalysis = {
 };
 
 const round = (value: number, digits = 2) => Number(value.toFixed(digits));
-const intervalSeconds: Record<EngineTimeframe, number> = {
-  "15m": 900,
-  "1h": 3600,
-  "4h": 14_400,
-  "1d": 86_400,
-};
-const frameCode: Record<ScannerTimeframe, EngineTimeframe> = {
-  "15M": "15m",
-  "1H": "1h",
-  "4H": "4h",
-  "1D": "1d",
-};
 
 function averageTrueRange(candles: MarketCandle[], period = 14): number {
   const recent = candles.slice(-(period + 1));
@@ -149,7 +233,14 @@ function candleDelta(candle: MarketCandle): number {
   return Math.max(0, candle.volume) * ((2 * candle.close - candle.high - candle.low) / range);
 }
 
-function buildNewsGuard(events: NewsEvent[], fetchedAt: string, stale: boolean, now: Date) {
+function buildNewsGuard(
+  events: NewsEvent[],
+  fetchedAt: string,
+  stale: boolean,
+  now: Date,
+  timeframe: ScannerTimeframe,
+) {
+  const window = newsGateWindow(timeframe);
   const relevant = events
     .filter((event) => {
       if (event.impact !== "High") return false;
@@ -161,15 +252,15 @@ function buildNewsGuard(events: NewsEvent[], fetchedAt: string, stale: boolean, 
     .filter(
       ({ time }) =>
         Number.isFinite(time) &&
-        time >= now.getTime() - 15 * 60_000 &&
-        time <= now.getTime() + 60 * 60_000,
+        time >= now.getTime() - window.blockBeforeMs &&
+        time <= now.getTime() + window.monitorMs,
     )
     .sort((a, b) => a.time - b.time);
-  const event = relevant[0] ?? null;
-  const caution = Boolean(
-    event && event.time > now.getTime() && event.time - now.getTime() <= 30 * 60_000,
-  );
-  const blocking = Boolean(event && (event.time <= now.getTime() || caution));
+  const next = relevant.find(({ time }) => time > now.getTime()) ?? null;
+  const recent = relevant.find(({ time }) => time <= now.getTime()) ?? null;
+  const caution = Boolean(next && next.time - now.getTime() <= window.cautionMs);
+  const event = caution ? next : (recent ?? next);
+  const blocking = Boolean(recent || caution);
   const age = now.getTime() - Date.parse(fetchedAt);
   return {
     event: event
@@ -194,6 +285,8 @@ export function analyzeCzt(input: {
   plan?: ScannerPlan;
   cvdBias?: "bullish" | "bearish" | "neutral";
   basisOffset?: number;
+  marketSource?: string;
+  delayed?: boolean;
 }): ScannerAnalysis {
   const now = input.now ?? new Date();
   const basisOffset = Number.isFinite(input.basisOffset) ? (input.basisOffset as number) : 0;
@@ -209,8 +302,8 @@ export function analyzeCzt(input: {
   const engineTimeframe = frameCode[input.timeframe];
   const currentTime = Math.floor(now.getTime() / 1000);
   const candleAge = currentTime - last.time;
-  const dataFresh =
-    candleAge >= -120 && candleAge <= Math.max(30 * 60, intervalSeconds[engineTimeframe] * 1.75);
+  // Delayed 15M+ feeds are valid scanner input; freshness is enforced by candle age instead.
+  const dataFresh = candleAge >= -120 && candleAge <= freshnessLimitSeconds(input.timeframe);
   const atr = averageTrueRange(candles);
   const atrPercent = last.close > 0 ? (atr / last.close) * 100 : 0;
   const volatilityValid = atrPercent >= 0.015 && atrPercent <= 1.25;
@@ -252,7 +345,13 @@ export function analyzeCzt(input: {
     : bearishTrigger
       ? volumeDeltaProxy < 0
       : false;
-  const news = buildNewsGuard(input.events, input.newsFetchedAt, Boolean(input.newsStale), now);
+  const news = buildNewsGuard(
+    input.events,
+    input.newsFetchedAt,
+    Boolean(input.newsStale),
+    now,
+    input.timeframe,
+  );
   const candidate =
     bullishTrigger && volumeAligned ? "BUY" : bearishTrigger && volumeAligned ? "SELL" : "WAIT";
   let entry: number | null = null;
@@ -324,7 +423,9 @@ export function analyzeCzt(input: {
     );
   }
   if (!dataFresh)
-    blockingReasons.push(`The latest ${input.timeframe} candle is stale; no new setup is issued.`);
+    blockingReasons.push(
+      `The latest ${input.timeframe} candle is outside the freshness window; no new setup is issued.`,
+    );
   if (news.stale)
     blockingReasons.push(
       "The live USD news/calendar feed is stale or unavailable; the news gate fails closed.",
@@ -366,7 +467,7 @@ export function analyzeCzt(input: {
       ? `Condition failed: the latest ${input.timeframe} candle is outside the freshness window.`
       : !volatilityValid
         ? `Condition failed: ATR is ${round(atrPercent, 3)}% of price, outside the configured range.`
-        : `Condition passed: ${input.activeSession} is active; ATR is ${round(atrPercent, 3)}% and the ${input.timeframe} candle is fresh.`;
+        : `Condition passed: ${input.activeSession} is active; ATR is ${round(atrPercent, 3)}% and the ${input.timeframe} candle is fresh${input.delayed ? " (DELAYED data, not real-time)" : ""}.`;
   const zoneReason = `FRVP approximation: POC ${spot(profile.poc)}, VAH ${spot(profile.vah)}, VAL ${spot(profile.val)}, LVN ${profile.lvn === null ? "not resolved" : spot(profile.lvn)}. Prior liquidity: high ${spot(swingHigh)}, low ${spot(swingLow)}${sweepDown ? "; sell-side sweep reclaimed" : sweepUp ? "; buy-side sweep rejected" : "; no confirmed sweep"}.`;
   const triggerReason = bullishBreakout
     ? `Bullish close broke prior swing high ${spot(swingHigh)} with positive OHLCV volume pressure.`
@@ -381,7 +482,7 @@ export function analyzeCzt(input: {
     ? "News gate unavailable or stale; directional signals are blocked."
     : news.event
       ? `${news.event.impact}-impact USD catalyst: ${news.event.title} at ${new Date(news.event.timestamp).toLocaleString("en-US", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", timeZoneName: "short" })}${news.blocking ? "; signal blocked" : news.caution ? "; caution window active" : "; monitored"}.`
-      : "No imminent tracked high-impact USD event in the current 60-minute window.";
+      : `No imminent tracked high-impact USD event inside the ${input.timeframe} news gate window.`;
   const breakevenAt =
     planDirection && entry !== null && stopLoss !== null
       ? entry + (planDirection === "BUY" ? 1 : -1) * Math.abs(entry - stopLoss)
@@ -415,9 +516,10 @@ export function analyzeCzt(input: {
     market: {
       price: spot(last.close, 2),
       source:
-        basisOffset !== 0
+        input.marketSource ??
+        (basisOffset !== 0
           ? "Yahoo Finance GC=F · converted to XAUUSD spot with the live futures–spot basis (Spot adjusted)"
-          : "Yahoo Finance GC=F · continuous COMEX Gold Futures proxy, not spot",
+          : "Yahoo Finance GC=F · continuous COMEX Gold Futures proxy, not spot"),
       candleAt: new Date(last.time * 1000).toISOString(),
       timeframe: engineTimeframe,
       atr: round(atr, 2),
@@ -431,6 +533,7 @@ export function analyzeCzt(input: {
       cvdProxy: round(cvdProxy, 0),
       volumeDeltaProxy: round(volumeDeltaProxy, 0),
       stale: !dataFresh,
+      delayed: Boolean(input.delayed) || !dataFresh,
     },
     checks: {
       sessionOpen: input.sessionOpen,
@@ -458,7 +561,7 @@ export function analyzeCzt(input: {
 
 export type SpotMeta = {
   adjusted: boolean;
-  label: "Spot (adjusted)";
+  label: "Spot (adjusted)" | "Spot (live)";
   basis: number;
   futuresClose: number;
   spotPrice: number;
@@ -568,6 +671,7 @@ export type WaitSetup = {
   breakout: SetupScenario;
   reclaim: SetupScenario;
   conditions: string[];
+  conditionsMy?: string[];
 };
 
 export type WaitPlans = { buy: WaitSetup; sell: WaitSetup };
@@ -576,6 +680,8 @@ export type AnalysisSection = {
   key: "trend" | "keyLevels" | "liquidity" | "volume" | "volatility" | "news";
   title: string;
   text: string;
+  titleMy?: string;
+  textMy?: string;
 };
 
 export type ScannerInsights = {
@@ -586,10 +692,10 @@ export type ScannerInsights = {
 };
 
 export type ScannerScanResponse = ScannerAnalysis &
-  ScannerInsights & {
+  Partial<ScannerInsights> & {
     mode: "automated" | "screenshot";
     attemptId?: string;
-    spot: SpotMeta;
+    spot?: SpotMeta;
     candles: MarketCandle[];
   };
 
@@ -958,18 +1064,32 @@ export function buildScannerInsights(input: {
     "Volume-delta pressure on the trigger candle is negative (OHLCV approximation, non-L2).",
     "ATR(14) stays between 0.015% and 1.25% of price and the USD news gate is clear.",
   ];
+  const buyConditionsMy = [
+    `${timeframe} candle တစ်ခု ပိတ်ပြီး ${fmtPrice(buyBreakoutLevel)} (ယခင် swing high) အထက် ပိတ်ပါက BUY breakout — Entry ${fmtPrice(buyBreakoutScenario.entry)}၊ SL ${fmtPrice(buyBreakoutScenario.stopLoss)}၊ TP ${fmtPrice(buyBreakoutScenario.takeProfit)} (R:R 1:${buyBreakoutScenario.riskReward})။`,
+    `သို့မဟုတ် ${timeframe} candle သည် ${fmtPrice(buyReclaimLevel)} အောက်သို့ sweep ပြီး ပြန်တက်ပိတ်ပါက BUY reclaim — Entry ${fmtPrice(buyReclaimScenario.entry)}၊ SL ${fmtPrice(buyReclaimScenario.stopLoss)}၊ TP ${fmtPrice(buyReclaimScenario.takeProfit)} (R:R 1:${buyReclaimScenario.riskReward})။`,
+    "Trigger candle ၏ volume-delta pressure သည် positive ဖြစ်ရမည် (OHLCV ခန့်မှန်းချက်၊ non-L2)။",
+    "ATR(14) သည် ဈေး၏ 0.015% မှ 1.25% အတွင်း ရှိရမည်၊ USD news gate လည်း clear ဖြစ်ရမည်။",
+  ];
+  const sellConditionsMy = [
+    `${timeframe} candle တစ်ခု ပိတ်ပြီး ${fmtPrice(sellBreakoutLevel)} (ယခင် swing low) အောက် ပိတ်ပါက SELL breakout — Entry ${fmtPrice(sellBreakoutScenario.entry)}၊ SL ${fmtPrice(sellBreakoutScenario.stopLoss)}၊ TP ${fmtPrice(sellBreakoutScenario.takeProfit)} (R:R 1:${sellBreakoutScenario.riskReward})။`,
+    `သို့မဟုတ် ${timeframe} candle သည် ${fmtPrice(sellReclaimLevel)} အထက်သို့ sweep ပြီး ပြန်ကျပိတ်ပါက SELL reclaim — Entry ${fmtPrice(sellReclaimScenario.entry)}၊ SL ${fmtPrice(sellReclaimScenario.stopLoss)}၊ TP ${fmtPrice(sellReclaimScenario.takeProfit)} (R:R 1:${sellReclaimScenario.riskReward})။`,
+    "Trigger candle ၏ volume-delta pressure သည် negative ဖြစ်ရမည် (OHLCV ခန့်မှန်းချက်၊ non-L2)။",
+    "ATR(14) သည် ဈေး၏ 0.015% မှ 1.25% အတွင်း ရှိရမည်၊ USD news gate လည်း clear ဖြစ်ရမည်။",
+  ];
   const waitPlans: WaitPlans = {
     buy: {
       direction: "BUY",
       breakout: buyBreakoutScenario,
       reclaim: buyReclaimScenario,
       conditions: buyConditions,
+      conditionsMy: buyConditionsMy,
     },
     sell: {
       direction: "SELL",
       breakout: sellBreakoutScenario,
       reclaim: sellReclaimScenario,
       conditions: sellConditions,
+      conditionsMy: sellConditionsMy,
     },
   };
 
@@ -984,36 +1104,83 @@ export function buildScannerInsights(input: {
   const volumeAlignedText = analysis.checks.volumeAligned
     ? "aligns with the trigger"
     : "does not align with the trigger";
+  const kalmanLabelMy =
+    kalman.trend === "up"
+      ? "အထက်သို့ တက်နေသည်"
+      : kalman.trend === "down"
+        ? "အောက်သို့ ကျနေသည်"
+        : "ဘေးတိုက် ရွေ့နေသည်";
+  const zLabelMy =
+    zState === "oversold"
+      ? "အလွန်ကျဆင်းနေသည်"
+      : zState === "below"
+        ? "ပျမ်းမျှအောက်"
+        : zState === "neutral"
+          ? "ပျမ်းမျှအနီး"
+          : zState === "above"
+            ? "ပျမ်းမျှအထက်"
+            : "အလွန်မြင့်တက်နေသည်";
+  const volatilityStateMy =
+    volatilityState === "elevated"
+      ? "မြင့်မားသော"
+      : volatilityState === "calm"
+        ? "တည်ငြိမ်သော"
+        : "ပုံမှန်";
+  const volumeAlignedMy = analysis.checks.volumeAligned
+    ? "trigger နှင့် ကိုက်ညီသည်"
+    : "trigger နှင့် မကိုက်ညီပါ";
+  const liquidityTextMy = sweepDown
+    ? `Sell-side Liquidity ကို ${fmtPrice(swingLow)} အောက်တွင် sweep ပြီး နောက်ဆုံး close က ပြန်တက်လာသည်။`
+    : sweepUp
+      ? `Buy-side Liquidity ကို ${fmtPrice(swingHigh)} အထက်တွင် sweep ပြီး နောက်ဆုံး close က ပြန်ကျလာသည်။`
+      : `ယခင်အပိုင်းအခြား (${fmtPrice(swingLow)} – ${fmtPrice(swingHigh)}) တွင် sweep အတည်ပြုမှု မရှိပါ။`;
+  const macroReasonMy = analysis.news.stale
+    ? "သတင်း (news) feed မရနိုင်သောကြောင့် signal များကို ပိတ်ထားသည်။"
+    : analysis.news.event
+      ? `${analysis.news.event.impact}-impact USD သတင်း: ${analysis.news.event.title} — ${new Date(analysis.news.event.timestamp).toLocaleString("en-US", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", timeZoneName: "short" })}${analysis.checks.newsCaution ? " · caution window" : analysis.checks.newsClear ? " · စောင့်ကြည့်နေသည်" : " · signal ပိတ်"}။`
+      : `${timeframe} news gate window အတွင်း လာမည့် အရေးကြီး USD သတင်း မရှိပါ။`;
   const analysisSections: AnalysisSection[] = [
     {
       key: "trend",
       title: "Trend",
       text: `${kalman.label} on the Kalman filter: smoothed ${fmtPrice(kalman.smoothed)} vs close ${fmtPrice(kalman.lastClose)}, slope ${fmtSigned(kalman.slope)}/bar. Price is ${aboveMean ? "above" : "below"} the 20-bar mean ${fmtPrice(mean)}; Z-score ${zValue.toFixed(2)} (${zLabel}).`,
+      titleMy: "လမ်းကြောင်း (Trend)",
+      textMy: `Kalman filter: ${kalmanLabelMy}။ Smoothed ${fmtPrice(kalman.smoothed)}၊ close ${fmtPrice(kalman.lastClose)}၊ slope ${fmtSigned(kalman.slope)}/bar။ ဈေးသည် 20-bar mean ${fmtPrice(mean)} ၏ ${aboveMean ? "အထက်" : "အောက်"} တွင် ရှိပြီး Z-score ${zValue.toFixed(2)} (${zLabelMy}) ဖြစ်သည်။`,
     },
     {
       key: "keyLevels",
       title: "Key levels",
       text: `POC ${fmtPrice(volumeProfilePanel.poc)} · VAH ${fmtPrice(volumeProfilePanel.vah)} · VAL ${fmtPrice(volumeProfilePanel.val)} · LVN ${volumeProfilePanel.lvn === null ? "not resolved" : fmtPrice(volumeProfilePanel.lvn)}. Prior swing high ${fmtPrice(swingHigh)} / swing low ${fmtPrice(swingLow)}.`,
+      titleMy: "အဓိက Level များ",
+      textMy: `POC ${fmtPrice(volumeProfilePanel.poc)} · VAH ${fmtPrice(volumeProfilePanel.vah)} · VAL ${fmtPrice(volumeProfilePanel.val)} · LVN ${volumeProfilePanel.lvn === null ? "မတွက်ချက်ရသေးပါ" : fmtPrice(volumeProfilePanel.lvn)}။ ယခင် swing high ${fmtPrice(swingHigh)} / swing low ${fmtPrice(swingLow)}။`,
     },
     {
       key: "liquidity",
       title: "Liquidity",
       text: `${liquidityText} Latest candle range ${fmtPrice(last.high - last.low)} against ATR ${fmtPrice(atr)}.`,
+      titleMy: "Liquidity",
+      textMy: `${liquidityTextMy} နောက်ဆုံး candle range ${fmtPrice(last.high - last.low)}၊ ATR ${fmtPrice(atr)}။`,
     },
     {
       key: "volume",
       title: "Volume",
       text: `Trigger bar volume-delta proxy ${integerFormat.format(analysis.market.volumeDeltaProxy)}; 20-bar cumulative CVD proxy ${integerFormat.format(analysis.market.cvdProxy)}. Pressure ${volumeAlignedText}. Estimated from OHLCV, not L2 order flow.`,
+      titleMy: "Volume",
+      textMy: `Trigger candle ၏ volume-delta proxy ${integerFormat.format(analysis.market.volumeDeltaProxy)}၊ 20-bar CVD proxy ${integerFormat.format(analysis.market.cvdProxy)}။ Pressure သည် ${volumeAlignedMy}။ OHLCV မှ ခန့်မှန်းထားပြီး L2 order flow မဟုတ်ပါ။`,
     },
     {
       key: "volatility",
       title: "Volatility",
       text: `ATR(14) ${fmtPrice(atr)} (${atrPercent.toFixed(3)}% of price); GARCH(1,1) next-bar σ ${garch.nextSigmaPercent.toFixed(3)}% (α ${garch.alpha}, β ${garch.beta}). ATR is ${atrRatio.toFixed(2)}× its 50-bar average → ${volatilityState} volatility.`,
+      titleMy: "Volatility",
+      textMy: `ATR(14) ${fmtPrice(atr)} (ဈေး၏ ${atrPercent.toFixed(3)}%)၊ GARCH(1,1) နောက်ထပ် bar σ ${garch.nextSigmaPercent.toFixed(3)}% (α ${garch.alpha}၊ β ${garch.beta})။ ATR သည် 50-bar ပျမ်းမျှ၏ ${atrRatio.toFixed(2)} ဆ ဖြစ်၍ volatility ${volatilityStateMy} ဖြစ်သည်။`,
     },
     {
       key: "news",
       title: "News",
       text: analysis.reasoning.macro,
+      titleMy: "သတင်း (News)",
+      textMy: macroReasonMy,
     },
   ];
 
@@ -1041,17 +1208,18 @@ function buildScenario(entry: number, stopLoss: number, takeProfit: number): Set
 function burmeseWaitReason(analysis: ScannerAnalysis): string {
   const { checks } = analysis;
   if (!checks.sessionOpen)
-    return "ဈေးကွက် ပိတ်ထားချိန် သို့မဟုတ် အရောင်းအဝယ်နည်းသော အချိန် ဖြစ်သောကြောင့် စောင့်ရပါသည်။";
-  if (!checks.dataFresh) return "နောက်ဆုံး candle ဟောင်းနေသောကြောင့် စောင့်ရပါသည်။";
+    return "ဈေးကွက် ပိတ်ထားချိန် သို့မဟုတ် Liquidity နည်းသော အချိန် ဖြစ်သောကြောင့် စောင့်ရပါသည်။";
+  if (!checks.dataFresh)
+    return "နောက်ဆုံး candle ဟောင်းနေခြင်း သို့မဟုတ် DELAYED ဖြစ်နေသောကြောင့် စောင့်ရပါသည်။";
   if (!checks.newsClear)
     return analysis.news.stale
-      ? "သတင်းအချက်အလက် မရနိုင်သောကြောင့် စောင့်ရပါသည်။"
+      ? "သတင်း (news) အချက်အလက် မရနိုင်သောကြောင့် စောင့်ရပါသည်။"
       : "အရေးကြီး USD သတင်း ထွက်မည့်အချိန် ဖြစ်သောကြောင့် စောင့်ရပါသည်။";
   if (!checks.volatilityValid)
     return "ATR သည် သတ်မှတ်ထားသော အပိုင်းအခြားတွင် မရှိသောကြောင့် စောင့်ရပါသည်။";
   if (!checks.trigger || !checks.volumeAligned)
-    return "ထောက်ပံ့/ခုခံ level တွင် candle ပိတ်မှု အတည်ပြုချက် မရသေးသောကြောင့် စောင့်ရပါသည်။";
-  if (!checks.riskRewardValid) return "အမြတ်/အရှုံးအချိုး 1:3 မပြည့်မီသောကြောင့် စောင့်ရပါသည်။";
+    return "Liquidity level တွင် candle ပိတ်မှု အတည်ပြုချက် မရသေးသောကြောင့် စောင့်ရပါသည်။";
+  if (!checks.riskRewardValid) return "R:R သည် အနည်းဆုံး 1:3 မပြည့်မီသောကြောင့် စောင့်ရပါသည်။";
   if (!checks.cvdAligned) return "CVD ဦးတည်ချက် မကိုက်ညီသောကြောင့် စောင့်ရပါသည်။";
   return "လိုအပ်သော အချက်အလက်များ မပြည့်စုံသေးသောကြောင့် စောင့်ရပါသည်။";
 }
@@ -1067,10 +1235,10 @@ function buildBurmeseMentor(input: {
     if (entry !== null && stopLoss !== null && takeProfit !== null) {
       const rr = riskReward === null ? "3" : String(riskReward);
       if (analysis.verdict === "BUY") {
-        return `ရွှေဈေးသည် ${timeframe} ကာလအတွင်း တက်နေသော လမ်းကြောင်းကို ပြသနေပြီး BUY အချက်ပြမှု ထွက်ပေါ်နေပါသည်။ ဝင်ရန် ဈေး ${fmtPrice(entry)}၊ stop loss ${fmtPrice(stopLoss)} နှင့် take profit ${fmtPrice(takeProfit)} ဖြစ်ပါသည်။ အမြတ်/အရှုံးအချိုး (R:R) သည် 1:${rr} ဖြစ်ပါသည်။ ဈေးသည် ${fmtPrice(stopLoss)} အောက် ပိတ်သွားပါက ချက်ချင်း ထွက်ပါ။ စည်းမျဉ်းအတိုင်းသာ ဝင်ပါ၊ စိတ်ခံစားချက်ဖြင့် မဝင်ပါနှင့်။`;
+        return `ရွှေဈေးသည် ${timeframe} timeframe အတွင်း အထက်သို့ တက်နေပြီး BUY အချက်ပြမှု ထွက်နေပါသည်။ Entry ${fmtPrice(entry)}၊ SL ${fmtPrice(stopLoss)}၊ TP ${fmtPrice(takeProfit)} နှင့် R:R 1:${rr} ဖြစ်ပါသည်။ ဈေးသည် ${fmtPrice(stopLoss)} အောက် ပိတ်သွားပါက ချက်ချင်း ထွက်ပါ။ စည်းမျဉ်းအတိုင်းသာ ဝင်ပါ၊ စိတ်ခံစားချက်ဖြင့် မဝင်ပါနှင့်။`;
       }
-      return `ရွှေဈေးသည် ${timeframe} ကာလအတွင်း ကျနေသော လမ်းကြောင်းကို ပြသနေပြီး SELL အချက်ပြမှု ထွက်ပေါ်နေပါသည်။ ဝင်ရန် ဈေး ${fmtPrice(entry)}၊ stop loss ${fmtPrice(stopLoss)} နှင့် take profit ${fmtPrice(takeProfit)} ဖြစ်ပါသည်။ အမြတ်/အရှုံးအချိုး (R:R) သည် 1:${rr} ဖြစ်ပါသည်။ ဈေးသည် ${fmtPrice(stopLoss)} အထက် ပိတ်သွားပါက ချက်ချင်း ထွက်ပါ။ စည်းမျဉ်းအတိုင်းသာ ဝင်ပါ၊ စိတ်ခံစားချက်ဖြင့် မဝင်ပါနှင့်။`;
+      return `ရွှေဈေးသည် ${timeframe} timeframe အတွင်း အောက်သို့ ကျနေပြီး SELL အချက်ပြမှု ထွက်နေပါသည်။ Entry ${fmtPrice(entry)}၊ SL ${fmtPrice(stopLoss)}၊ TP ${fmtPrice(takeProfit)} နှင့် R:R 1:${rr} ဖြစ်ပါသည်။ ဈေးသည် ${fmtPrice(stopLoss)} အထက် ပိတ်သွားပါက ချက်ချင်း ထွက်ပါ။ စည်းမျဉ်းအတိုင်းသာ ဝင်ပါ၊ စိတ်ခံစားချက်ဖြင့် မဝင်ပါနှင့်။`;
     }
   }
-  return `ယခုအချိန်တွင် စောင့်ရန် (WAIT) သင့်ပါသည်။ ${burmeseWaitReason(analysis)} BUY အတွက် ${timeframe} candle သည် ${fmtPrice(waitPlans.buy.breakout.level)} အထက် ပိတ်ရမည် (သို့) ${fmtPrice(waitPlans.buy.reclaim.level)} ကို ထိပြီး ပြန်ပိတ်ရမည်။ SELL အတွက် ${timeframe} candle သည် ${fmtPrice(waitPlans.sell.breakout.level)} အောက် ပိတ်ရမည် (သို့) ${fmtPrice(waitPlans.sell.reclaim.level)} ကို ထိပြီး ပြန်ပိတ်ရမည်။ ကိုက်ညီမှု မရှိလျှင် အရောင်းအဝယ် မလုပ်ပါနှင့်။`;
+  return `ယခုအချိန်တွင် စောင့်ရန် (WAIT) သင့်ပါသည်။ ${burmeseWaitReason(analysis)} BUY အတွက် ${timeframe} candle သည် ${fmtPrice(waitPlans.buy.breakout.level)} အထက် ပိတ်ရမည် (သို့) ${fmtPrice(waitPlans.buy.reclaim.level)} ကို Liquidity sweep လုပ်ပြီး ပြန်တက်ပိတ်ရမည်။ SELL အတွက် ${timeframe} candle သည် ${fmtPrice(waitPlans.sell.breakout.level)} အောက် ပိတ်ရမည် (သို့) ${fmtPrice(waitPlans.sell.reclaim.level)} ကို Liquidity sweep လုပ်ပြီး ပြန်ကျပိတ်ရမည်။ ကိုက်ညီမှု မရှိလျှင် အရောင်းအဝယ် မလုပ်ပါနှင့်။`;
 }

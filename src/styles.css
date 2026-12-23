@@ -157,7 +157,7 @@
 
 /* DELTA VAULT — monochrome obsidian, frosted surfaces and white/grey accents. */
 @theme inline {
-  --font-sans: "Plus Jakarta Sans", sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-gold: var(--gold);
@@ -188,7 +188,7 @@
 }
 body {
   margin: 0;
-  font-family: "Plus Jakarta Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
 }
@@ -236,7 +236,7 @@ h3,
 .brand,
 .stat-value,
 .price {
-  font-family: "Plus Jakarta Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
 }
 .vault-app {
   min-height: 100vh;
@@ -277,7 +277,7 @@ h3,
 }
 .brand small {
   display: block;
-  font-family: "Plus Jakarta Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
   font-size: 7px;
   letter-spacing: 2.1px;
   color: var(--muted-foreground);
@@ -580,7 +580,7 @@ h1 {
   margin-top: 16px;
 }
 .stat-value small {
-  font-family: "Plus Jakarta Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
   font-size: 14px;
   color: var(--muted-foreground);
   font-weight: 400;
@@ -1016,7 +1016,7 @@ h2 {
 }
 blockquote {
   margin: 0;
-  font-family: "Plus Jakarta Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
   font-size: 16px;
   font-weight: 500;
   line-height: 1.65;
@@ -1895,8 +1895,8 @@ blockquote {
 
 /* DELTA VAULT monochrome trading terminal */
 @theme inline {
-  --font-sans: "Plus Jakarta Sans", sans-serif;
-  --font-mono: "JetBrains Mono", monospace;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
+  --font-mono: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   --color-loss: var(--loss);
 }
 :root {
@@ -1927,7 +1927,7 @@ blockquote {
   --surface-glow: transparent;
 }
 body {
-  font-family: "Plus Jakarta Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
   background: #09090b;
   color: #fff;
 }
@@ -1935,7 +1935,7 @@ body {
   background: #09090b;
 }
 .brand small {
-  font-family: "Plus Jakarta Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
 }
 h1,
 h2,
@@ -1944,7 +1944,7 @@ h3,
 .stat-value,
 .price,
 blockquote {
-  font-family: "Plus Jakarta Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
 }
 .stat-value,
 .price,
@@ -1953,7 +1953,7 @@ blockquote {
 .trade-outcome strong,
 .market-change,
 .numeric {
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-variant-numeric: tabular-nums;
 }
 .glass {
@@ -2085,7 +2085,7 @@ blockquote {
   letter-spacing: -0.04em;
 }
 .portfolio-stat .stat-value small {
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 10px;
 }
 .terminal-market {
@@ -2104,7 +2104,7 @@ blockquote {
 }
 .market-source {
   color: var(--muted-foreground);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 8px;
   letter-spacing: 0.08em;
 }
@@ -2151,7 +2151,7 @@ blockquote {
   font-size: 11px;
 }
 .stat-value small {
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
 }
 @media (max-width: 900px) {
   .portfolio-summary {
@@ -2658,7 +2658,7 @@ blockquote {
   align-items: center;
   gap: 7px;
   color: var(--muted-foreground);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 9px;
   letter-spacing: 0.09em;
 }
@@ -2714,7 +2714,7 @@ blockquote {
   align-items: center;
   gap: 5px;
   color: var(--muted-foreground);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 8px;
   letter-spacing: 0.04em;
   white-space: nowrap;
@@ -2776,7 +2776,7 @@ blockquote {
   outline: none;
   color: var(--foreground);
   background: var(--background);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 11px;
 }
 .scanner-level-grid input:focus,
@@ -2950,7 +2950,7 @@ blockquote {
 }
 .scanner-rr-preview strong {
   flex: 0 0 auto;
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
 }
 .scanner-decision-note {
   margin-top: 8px;
@@ -2993,7 +2993,7 @@ blockquote {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -3183,7 +3183,7 @@ blockquote {
 .scanner-history-header h2 small {
   margin-left: 4px;
   color: var(--muted-foreground);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 10px;
   font-weight: 400;
 }
@@ -3243,7 +3243,7 @@ blockquote {
 }
 .scanner-note-field textarea {
   resize: vertical;
-  font-family: "Plus Jakarta Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
   font-size: 10px;
   line-height: 1.5;
 }
@@ -3251,7 +3251,7 @@ blockquote {
   max-width: 150px;
 }
 .scanner-outcome-field select {
-  font-family: "Plus Jakarta Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
 }
 .scanner-empty {
   padding: 20px 10px;
@@ -3290,7 +3290,7 @@ blockquote {
 }
 .scanner-auth-form input {
   margin-bottom: 5px;
-  font-family: "Plus Jakarta Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
   font-size: 12px;
 }
 .scanner-submit {
@@ -3399,7 +3399,7 @@ blockquote {
   display: inline-flex;
   gap: 5px;
   color: var(--muted-foreground);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 8px;
 }
 .scanner-overlay-values b {
@@ -3418,7 +3418,7 @@ blockquote {
 }
 .scanner-reasoning-grid span {
   color: var(--muted-foreground);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 8px;
   letter-spacing: 0.08em;
 }
@@ -3770,7 +3770,7 @@ blockquote {
 }
 .plan-price strong {
   color: var(--foreground);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 25px;
   font-variant-numeric: tabular-nums;
 }
@@ -4572,7 +4572,7 @@ blockquote {
   overflow-y: auto;
   padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom));
   color: #f4f4f5;
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   background:
     radial-gradient(circle at 50% 16%, rgba(255, 255, 255, 0.09), transparent 44%),
     radial-gradient(circle at 88% 92%, rgba(255, 255, 255, 0.05), transparent 46%), #050506;
@@ -4629,7 +4629,7 @@ blockquote {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.06);
   color: #f4f4f5;
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 10px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -4710,7 +4710,7 @@ blockquote {
 .scan-step {
   min-height: 40px;
   color: #fafafa;
-  font-family: "Plus Jakarta Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
   font-size: 14px;
   font-weight: 600;
   line-height: 1.4;
@@ -4797,7 +4797,7 @@ blockquote {
 }
 .scan-chart-axis {
   fill: rgba(255, 255, 255, 0.45);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 7px;
 }
 .scan-chart-empty {
@@ -4848,7 +4848,12 @@ blockquote {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.16) 50%, transparent 65%);
+  background: linear-gradient(
+    115deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.16) 50%,
+    transparent 65%
+  );
   transform: translateX(-120%);
   animation: scanGlint 1.2s ease-out 1;
   pointer-events: none;
@@ -4866,7 +4871,7 @@ blockquote {
 }
 .scan-panel-value {
   color: #fafafa;
-  font-family: "Plus Jakarta Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
   font-size: 12px;
   font-weight: 700;
   line-height: 1.25;
@@ -4920,12 +4925,12 @@ blockquote {
 }
 .scan-error h2 {
   color: #ffffff;
-  font-family: "Plus Jakarta Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
   font-size: 18px;
 }
 .scan-error p {
   color: #d4d4d8;
-  font-family: "Plus Jakarta Sans", sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
   font-size: 13px;
   line-height: 1.55;
   overflow-wrap: anywhere;
@@ -4952,7 +4957,7 @@ blockquote {
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.12);
   color: #ffffff;
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 11px;
 }
 .scan-close {
@@ -5027,7 +5032,7 @@ blockquote {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   color: var(--scan-accent-bright);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 9px;
   letter-spacing: 0.08em;
   white-space: nowrap;
@@ -5054,7 +5059,7 @@ blockquote {
   padding: 16px 24px;
   border: 1px solid var(--border);
   border-radius: 14px;
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 34px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -5112,7 +5117,7 @@ blockquote {
   filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.3));
 }
 .score-ring-row strong {
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 30px;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -5124,7 +5129,7 @@ blockquote {
 }
 .pulse-label {
   color: var(--muted-foreground);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 9px;
   letter-spacing: 0.14em;
 }
@@ -5161,7 +5166,7 @@ blockquote {
   justify-content: space-between;
   gap: 4px 12px;
   color: var(--muted-foreground);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 8.5px;
   letter-spacing: 0.08em;
 }
@@ -5190,7 +5195,7 @@ blockquote {
 }
 .rz-axis-label {
   fill: rgba(255, 255, 255, 0.45);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 11px;
 }
 .rz-candle line {
@@ -5234,12 +5239,12 @@ blockquote {
   stroke-width: 1;
 }
 .rz-level-tag {
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 12px;
   font-weight: 600;
 }
 .rz-level-tag-label {
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 8.5px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -5266,7 +5271,7 @@ blockquote {
 }
 .rz-time-label {
   fill: rgba(255, 255, 255, 0.4);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 10.5px;
 }
 .result-chart-legend {
@@ -5322,7 +5327,7 @@ blockquote {
 }
 .result-levels span {
   color: var(--muted-foreground);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 8.5px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -5384,7 +5389,7 @@ blockquote {
   align-items: center;
   gap: 7px;
   color: var(--scan-accent-bright);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 9px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -5402,12 +5407,13 @@ blockquote {
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 12px;
   background:
-    linear-gradient(155deg, rgba(255, 255, 255, 0.06), transparent 70%),
-    var(--background);
+    linear-gradient(155deg, rgba(255, 255, 255, 0.06), transparent 70%), var(--background);
 }
 .mentor-burmese {
   color: var(--foreground);
-  font-family: "Noto Sans Myanmar", "Myanmar Text", "Padauk", "Plus Jakarta Sans", sans-serif;
+  font-family:
+    "Noto Sans Myanmar", "Myanmar Text", "Padauk", "Plus Jakarta Sans", "Noto Sans Myanmar",
+    sans-serif;
   font-size: 14px;
   line-height: 1.95;
 }
@@ -5454,7 +5460,7 @@ blockquote {
 }
 .wait-plan header small {
   color: var(--muted-foreground);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 8px;
   letter-spacing: 0.06em;
 }
@@ -5462,7 +5468,7 @@ blockquote {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -5490,14 +5496,14 @@ blockquote {
 }
 .wait-scenario-label {
   color: var(--muted-foreground);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 8px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 .wait-scenarios strong {
   color: var(--foreground);
-  font-family: "JetBrains Mono", monospace;
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
   font-size: 15px;
   overflow-wrap: anywhere;
 }
@@ -5596,5 +5602,649 @@ blockquote {
   .scan-chart-empty-bar,
   .scan-panel.lit::after {
     animation: none !important;
+  }
+}
+
+/* ---------- Live chart feed status ---------- */
+.chart-feed-chip {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--background) 88%, transparent);
+  color: var(--muted-foreground);
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
+  font-size: 8px;
+  letter-spacing: 0.09em;
+  pointer-events: none;
+}
+.chart-feed-chip i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+}
+.chart-feed-chip.live {
+  color: var(--foreground);
+  border-color: color-mix(in oklch, var(--foreground) 40%, transparent);
+}
+.chart-feed-chip.live i {
+  background: var(--foreground);
+  animation: live-pulse 1.6s ease-in-out infinite;
+}
+.chart-feed-chip.delayed {
+  color: var(--background);
+  background: var(--foreground);
+  border-color: var(--foreground);
+  font-weight: 700;
+}
+.chart-feed-chip.delayed i {
+  background: var(--background);
+}
+.chart-feed-chip.error {
+  color: var(--foreground);
+  border-color: color-mix(in oklch, var(--foreground) 40%, transparent);
+}
+.chart-feed-chip.error i {
+  background: var(--foreground);
+}
+.chart-feed-time {
+  opacity: 0.7;
+  letter-spacing: 0.02em;
+}
+.chart-delayed-note {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  max-width: calc(100% - 16px);
+  margin: 0;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: color-mix(in oklch, var(--background) 88%, transparent);
+  color: var(--muted-foreground);
+  font-size: 9px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.lightweight-chart .chart-status {
+  max-width: min(320px, calc(100% - 32px));
+  text-align: center;
+  line-height: 1.55;
+  z-index: 2;
+}
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chart-feed-chip.live i {
+    animation: none;
+  }
+}
+
+/* ---------- Language switch ---------- */
+.language-switch {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 28px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  gap: 2px;
+}
+.language-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 25px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: visible;
+}
+.language-switch button.selected {
+  background: var(--foreground);
+  color: var(--background);
+}
+.language-switch .lang-short {
+  display: none;
+}
+
+/* ---------- Mobile overflow fixes ---------- */
+html,
+body {
+  overflow-x: clip;
+}
+.vault-app {
+  overflow-x: clip;
+  max-width: 100%;
+}
+.bottom-nav {
+  box-sizing: border-box;
+  max-width: 100vw;
+}
+.bottom-link {
+  width: auto;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+@media (max-width: 700px) {
+  .language-switch {
+    min-height: 27px;
+  }
+  .language-switch button {
+    min-height: 25px;
+    padding: 5px 9px;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .language-switch .lang-full {
+    display: none;
+  }
+  .language-switch .lang-short {
+    display: inline-flex;
+    align-items: center;
+  }
+  .header-actions {
+    gap: 6px;
+  }
+  .topbar-inner {
+    gap: 8px;
+    min-width: 0;
+  }
+  .brand {
+    min-width: 0;
+  }
+}
+@media (max-width: 480px) {
+  .header-streak {
+    display: none;
+  }
+  .brand small {
+    display: none;
+  }
+  .brand {
+    font-size: 15px;
+  }
+  .header-actions .avatar {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .topbar-inner {
+    margin: 0 14px;
+  }
+  .brand {
+    gap: 8px;
+    font-size: 14px;
+  }
+  .brand-mark {
+    width: 29px;
+    height: 29px;
+  }
+  .language-switch button {
+    min-height: 24px;
+    padding: 4px 7px;
+    font-size: 10px;
+  }
+}
+
+/* Noto Sans Myanmar has taller ascenders and descenders than the Latin display face. */
+html[lang="my"] h1,
+html[lang="my"] h2,
+html[lang="my"] h3 {
+  line-height: 1.65;
+}
+html[lang="my"] .page-heading p {
+  margin-top: 12px;
+  line-height: 1.7;
+}
+
+/* ---------- TradingView chart ---------- */
+.tv-chart {
+  margin-top: 23px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--background);
+}
+.tv-chart-frame {
+  width: 100%;
+  height: 360px;
+  min-width: 0;
+}
+.tv-chart-frame .tradingview-widget-container {
+  width: 100% !important;
+  height: 100% !important;
+}
+.tv-chart-frame iframe {
+  width: 100% !important;
+  height: 100% !important;
+  border: 0;
+  /* TradingView's free embed ignores candle color overrides; desaturate the frame for the monochrome theme. */
+  filter: grayscale(1) contrast(1.12);
+}
+.tv-chart-credit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
+  font-size: 8px;
+  letter-spacing: 0.04em;
+}
+.tv-chart-credit a {
+  color: var(--foreground);
+  text-decoration: none;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.tv-chart-credit a:hover {
+  border-color: var(--foreground);
+}
+@media (max-width: 900px) {
+  .tv-chart-frame {
+    height: 330px;
+  }
+}
+@media (max-width: 700px) {
+  .tv-chart {
+    margin-top: 16px;
+  }
+  .tv-chart-frame {
+    height: 300px;
+  }
+  .tv-chart-credit {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 7px 9px;
+    font-size: 7px;
+  }
+}
+
+/* ---------- Scanner delayed-data states ---------- */
+.scanner-market-head {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.live-label.delayed-label,
+.live-label.chart-only-label {
+  color: var(--muted-foreground);
+}
+.data-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+.data-badge i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.data-badge.delayed {
+  border-color: color-mix(in oklch, var(--foreground) 32%, var(--border));
+}
+.data-badge.chart-only {
+  border-style: dashed;
+  color: var(--muted-foreground);
+}
+.scanner-timeframes {
+  align-items: stretch;
+}
+.scanner-timeframes .timeframe-tag {
+  flex-direction: column;
+  gap: 2px;
+  min-width: 48px;
+  padding: 7px 11px;
+}
+.timeframe-tag small {
+  color: var(--muted-foreground);
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
+  font-size: 6.5px;
+  line-height: 1;
+  letter-spacing: 0.06em;
+}
+.timeframe-tag.selected small {
+  color: var(--primary);
+}
+.timeframe-tag.chart-only {
+  border-style: dashed;
+}
+.scanner-live-required {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 11px 12px;
+  border: 1px dashed color-mix(in oklch, var(--foreground) 28%, var(--border));
+  border-radius: 7px;
+  background: color-mix(in oklch, var(--foreground) 4%, transparent);
+  color: var(--muted-foreground);
+  font-size: 10px;
+  line-height: 1.55;
+}
+.scanner-live-required svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--foreground);
+}
+.scanner-live-required strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--foreground);
+  font-size: 11px;
+  font-weight: 600;
+}
+.scanner-live-required p {
+  margin: 0;
+}
+.scanner-run-button.live-required:disabled {
+  cursor: not-allowed;
+  opacity: 1;
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.scanner-auto-toggle.disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.result-spot-chip.delayed {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.result-spot-chip.delayed i {
+  background: var(--muted-foreground);
+  box-shadow: none;
+}
+@media (max-width: 700px) {
+  .scanner-timeframes .timeframe-tag {
+    min-width: 43px;
+    padding: 6px 9px;
+  }
+  .scanner-market-head {
+    gap: 8px;
+  }
+}
+
+/* ---------- Screenshot scan · AI vision estimate ---------- */
+.scanner-mode-switch button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.scanner-mode-off {
+  margin-left: 2px;
+  padding: 1px 4px;
+  border: 1px dashed var(--border);
+  border-radius: 3px;
+  color: var(--muted-foreground);
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
+  font-size: 7px;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+}
+.scanner-read-summary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 11px 12px;
+  border: 1px dashed color-mix(in oklch, var(--foreground) 24%, var(--border));
+  border-radius: 7px;
+  background: color-mix(in oklch, var(--foreground) 3%, transparent);
+}
+.scanner-read-summary > div {
+  min-width: 0;
+}
+.scanner-read-summary p {
+  margin: 6px 0 0;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  line-height: 1.55;
+}
+.scanner-read-summary label {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 150px;
+  color: var(--muted-foreground);
+  font-size: 9px;
+}
+.scanner-read-summary select {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid var(--input);
+  border-radius: 5px;
+  color: var(--foreground);
+  background: var(--background);
+  font-size: 10px;
+}
+.scanner-price-confirm {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+.scanner-price-confirm.confirmed {
+  border-color: color-mix(in oklch, var(--foreground) 34%, var(--border));
+}
+.scanner-price-confirm.expired {
+  border-style: dashed;
+}
+.scanner-price-confirm-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.scanner-price-confirm-copy h3 {
+  margin: 0;
+  color: var(--foreground);
+  font-size: 15px;
+  font-weight: 600;
+}
+.scanner-price-confirm-copy p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.scanner-price-confirm-copy p strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.scanner-price-confirm-copy small,
+.scanner-price-confirm-form small {
+  color: var(--muted-foreground);
+  font-size: 9px;
+  line-height: 1.5;
+}
+.scanner-price-confirm-copy .scanner-price-confirm-warning {
+  color: var(--foreground);
+  font-size: 10px;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, var(--foreground) 35%, transparent);
+  text-underline-offset: 3px;
+}
+.scanner-price-confirm-form {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 190px;
+}
+.scanner-price-confirm-form label {
+  color: var(--muted-foreground);
+  font-size: 9px;
+}
+.scanner-price-confirm-form > div {
+  display: flex;
+  gap: 6px;
+}
+.scanner-price-confirm-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--input);
+  border-radius: 5px;
+  outline: none;
+  color: var(--foreground);
+  background: var(--background);
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
+  font-size: 11px;
+}
+.scanner-price-confirm-form input:focus {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 20%, transparent);
+}
+.scanner-price-confirm-form input:disabled {
+  opacity: 0.6;
+}
+.scanner-price-confirm-form button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  padding: 9px 12px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.scanner-price-confirm-form button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.result-spot-chip-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.result-spot-chip.estimate {
+  border-color: var(--foreground);
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 600;
+}
+.result-spot-chip.estimate i {
+  background: var(--background);
+  box-shadow: none;
+}
+.result-spot-chip.estimate-expiry,
+.result-spot-chip.estimate-price.unconfirmed {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.result-spot-chip.estimate-expiry i,
+.result-spot-chip.estimate-price.unconfirmed i {
+  background: var(--muted-foreground);
+  box-shadow: none;
+}
+.result-spot-chip.estimate-expiry.expired {
+  border-color: var(--foreground);
+  color: var(--foreground);
+}
+.result-spot-chip.estimate-price.confirmed {
+  border-color: color-mix(in oklch, var(--foreground) 40%, var(--border));
+  background: transparent;
+}
+.scanner-result-v2.estimate {
+  border-style: solid;
+  border-color: color-mix(in oklch, var(--foreground) 26%, var(--border));
+}
+.scanner-result-v2.expired {
+  border-style: dashed;
+  border-color: color-mix(in oklch, var(--foreground) 18%, var(--border));
+}
+.scanner-result-expired-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px dashed color-mix(in oklch, var(--foreground) 26%, var(--border));
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.scanner-result-expired-banner svg {
+  flex: 0 0 auto;
+}
+.screenshot-unverified {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  font-size: 9px;
+  line-height: 1.55;
+}
+.screenshot-unverified svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+@media (max-width: 700px) {
+  .scanner-read-summary,
+  .scanner-price-confirm {
+    flex-direction: column;
+  }
+  .scanner-read-summary label,
+  .scanner-price-confirm-form {
+    width: 100%;
+    min-width: 0;
+  }
+  .result-spot-chip-group {
+    justify-content: flex-start;
   }
 }
