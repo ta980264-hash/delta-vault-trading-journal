@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { useVaultAccount } from "@/components/subscriptions";
 import { PageHeading, VaultShell } from "@/components/vault";
+import { useLanguage } from "@/lib/i18n";
 
 type AdminUser = {
   id: string;
@@ -93,13 +94,35 @@ function formatDateOnly(value: string | null | undefined) {
   return value ? value.slice(0, 10) : "—";
 }
 
-function formatRemainingDays(value: string | null | undefined) {
+function formatRemainingDays(
+  value: string | null | undefined,
+  t: (english: string, burmese: string) => string,
+) {
   if (!value) return "—";
   const remaining = Date.parse(value) - Date.now();
   if (!Number.isFinite(remaining)) return "—";
-  if (remaining <= 0) return "Expired";
+  if (remaining <= 0) return t("Expired", "သက်တမ်းကုန်ဆုံးပြီး");
   const days = Math.ceil(remaining / (24 * 60 * 60 * 1000));
-  return `${days} day${days === 1 ? "" : "s"} remaining`;
+  return t(`${days} day${days === 1 ? "" : "s"} remaining`, `ရက် ${days} ကျန်ရှိ`);
+}
+
+function memberStateLabel(value: string, t: (english: string, burmese: string) => string) {
+  switch (value) {
+    case "active":
+      return t("active", "အသုံးပြုနိုင်သည်");
+    case "pending":
+      return t("pending", "စောင့်ဆိုင်းနေသည်");
+    case "expired":
+      return t("expired", "သက်တမ်းကုန်ဆုံးပြီး");
+    case "revoked":
+      return t("revoked", "ရုပ်သိမ်းပြီး");
+    case "rejected":
+      return t("rejected", "ပယ်ချပြီး");
+    case "free":
+      return t("free", "Free");
+    default:
+      return value;
+  }
 }
 
 function formatTime(value: string) {
@@ -107,6 +130,7 @@ function formatTime(value: string) {
 }
 
 function AdminPage() {
+  const { t } = useLanguage();
   const { client, user, loading, isAdmin } = useVaultAccount();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<DirectoryFilter>("all");
@@ -151,7 +175,12 @@ function AdminPage() {
 
   async function postAction(payload: Record<string, unknown>, busyId: string) {
     if (!client) {
-      setError("Admin service is unavailable. Refresh the page and try again.");
+      setError(
+        t(
+          "Admin service is unavailable. Refresh the page and try again.",
+          "Admin ဝန်ဆောင်မှုကို မရနိုင်ပါ။ စာမျက်နှာကို refresh လုပ်ပြီး ထပ်စမ်းပါ။",
+        ),
+      );
       return;
     }
     setError("");
@@ -159,19 +188,33 @@ function AdminPage() {
     try {
       const { data } = await client.auth.getSession();
       const token = data.session?.access_token;
-      if (!token) throw new Error("Your session has expired. Sign in again.");
+      if (!token)
+        throw new Error(
+          t(
+            "Your session has expired. Sign in again.",
+            "သင့် session သက်တမ်းကုန်သွားပါပြီ။ ထပ်မံ sign in လုပ်ပါ။",
+          ),
+        );
       const response = await fetch("/api/admin/subscriptions", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(payload),
       });
       const result = (await response.json()) as { error?: string };
-      if (!response.ok) throw new Error(result.error ?? "The subscription could not be updated.");
+      if (!response.ok)
+        throw new Error(
+          result.error ??
+            t("The subscription could not be updated.", "Subscription ကို အပ်ဒိတ်လုပ်၍ မရပါ။"),
+        );
       await queryClient.invalidateQueries({ queryKey: directoryKey });
       await queryClient.invalidateQueries({ queryKey: ["vault-subscription"] });
       setGrantUser(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The subscription could not be updated.");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("The subscription could not be updated.", "Subscription ကို အပ်ဒိတ်လုပ်၍ မရပါ။"),
+      );
     } finally {
       setWorkingId("");
     }
@@ -195,7 +238,7 @@ function AdminPage() {
     return (
       <VaultShell>
         <div className="admin-access glass" role="status">
-          Checking admin access…
+          {t("Checking admin access…", "Admin အသုံးပြုခွင့်ကို စစ်ဆေးနေသည်…")}
         </div>
       </VaultShell>
     );
@@ -205,11 +248,16 @@ function AdminPage() {
       <VaultShell>
         <section className="admin-access glass">
           <ShieldAlert size={22} />
-          <span className="eyebrow">RESTRICTED AREA</span>
-          <h1>Access denied</h1>
-          <p>This page is available only to the designated, email-verified administrator.</p>
+          <span className="eyebrow">{t("RESTRICTED AREA", "ကန့်သတ်ဧရိယာ")}</span>
+          <h1>{t("Access denied", "ဝင်ရောက်ခွင့် မရှိပါ")}</h1>
+          <p>
+            {t(
+              "This page is available only to the designated, email-verified administrator.",
+              "ဤစာမျက်နှာကို သတ်မှတ်ထားသော အီးမေးလ်အတည်ပြုပြီး administrator သာ အသုံးပြုနိုင်သည်။",
+            )}
+          </p>
           <Link to="/" className="secondary-button">
-            <ArrowLeft size={15} /> Return to dashboard
+            <ArrowLeft size={15} /> {t("Return to dashboard", "ဒက်ရှ်ဘုတ်သို့ ပြန်ရန်")}
           </Link>
         </section>
       </VaultShell>
@@ -218,30 +266,37 @@ function AdminPage() {
 
   const summary = directory?.summary;
   const filters: Array<{ id: DirectoryFilter; label: string; count: number | undefined }> = [
-    { id: "all", label: "All members", count: summary?.totalUsers },
-    { id: "pending", label: "Pending", count: summary?.pendingRequests },
+    { id: "all", label: t("All members", "အဖွဲ့ဝင်အားလုံး"), count: summary?.totalUsers },
+    { id: "pending", label: t("Pending", "စောင့်ဆိုင်းနေသည်"), count: summary?.pendingRequests },
     {
       id: "active",
-      label: "Active Pro",
+      label: t("Active Pro", "Active Pro"),
       count: (summary?.activeWeekly ?? 0) + (summary?.activeMonthly ?? 0),
     },
-    { id: "expired", label: "Expired", count: summary?.expiredSubscriptions },
+    {
+      id: "expired",
+      label: t("Expired", "သက်တမ်းကုန်ဆုံးပြီး"),
+      count: summary?.expiredSubscriptions,
+    },
     { id: "free", label: "Free", count: undefined },
   ];
 
   return (
     <VaultShell>
       <PageHeading
-        eyebrow="MEMBER OPERATIONS"
-        title="User management"
-        description={`Signed in as ${user.email}. Subscription changes are audited and take effect immediately on the server.`}
+        eyebrow={t("MEMBER OPERATIONS", "အဖွဲ့ဝင် စီမံခန့်ခွဲမှု")}
+        title={t("User management", "အသုံးပြုသူ စီမံခန့်ခွဲမှု")}
+        description={t(
+          `Signed in as ${user.email}. Subscription changes are audited and take effect immediately on the server.`,
+          `${user.email} ဖြင့် sign in ဝင်ထားသည်။ Subscription ပြောင်းလဲမှုများကို မှတ်တမ်းတင်ပြီး server တွင် ချက်ချင်း သက်ရောက်သည်။`,
+        )}
         action={
           <button
             className="secondary-button"
             type="button"
             onClick={() => void directoryQuery.refetch()}
           >
-            <ArrowDownUp size={15} /> Refresh
+            <ArrowDownUp size={15} /> {t("Refresh", "Refresh")}
           </button>
         }
       />
@@ -256,34 +311,34 @@ function AdminPage() {
         </p>
       )}
 
-      <section className="admin-metrics" aria-label="Membership totals">
+      <section className="admin-metrics" aria-label={t("Membership totals", "အဖွဲ့ဝင် စုစုပေါင်း")}>
         <article className="glass admin-metric">
           <span>
-            <UsersRound size={16} /> Total users
+            <UsersRound size={16} /> {t("Total users", "စုစုပေါင်း အသုံးပြုသူ")}
           </span>
           <strong>{summary?.totalUsers ?? "—"}</strong>
         </article>
         <article className="glass admin-metric">
           <span>
-            <Clock3 size={16} /> Pending requests
+            <Clock3 size={16} /> {t("Pending requests", "စောင့်ဆိုင်းနေသော တောင်းဆိုမှုများ")}
           </span>
           <strong>{summary?.pendingRequests ?? "—"}</strong>
         </article>
         <article className="glass admin-metric">
           <span>
-            <Crown size={16} /> Active weekly
+            <Crown size={16} /> {t("Active weekly", "Active weekly")}
           </span>
           <strong>{summary?.activeWeekly ?? "—"}</strong>
         </article>
         <article className="glass admin-metric">
           <span>
-            <Crown size={16} /> Active monthly
+            <Crown size={16} /> {t("Active monthly", "Active monthly")}
           </span>
           <strong>{summary?.activeMonthly ?? "—"}</strong>
         </article>
         <article className="glass admin-metric">
           <span>
-            <Clock3 size={16} /> Expired
+            <Clock3 size={16} /> {t("Expired", "သက်တမ်းကုန်ဆုံးပြီး")}
           </span>
           <strong>{summary?.expiredSubscriptions ?? "—"}</strong>
         </article>
@@ -292,20 +347,25 @@ function AdminPage() {
       <section className="admin-directory glass" aria-labelledby="directory-heading">
         <div className="admin-directory-heading">
           <div>
-            <span className="eyebrow">ACCOUNT DIRECTORY</span>
-            <h2 id="directory-heading">Members</h2>
+            <span className="eyebrow">{t("ACCOUNT DIRECTORY", "အကောင့် လမ်းညွှန်")}</span>
+            <h2 id="directory-heading">{t("Members", "အဖွဲ့ဝင်များ")}</h2>
           </div>
           <label className="admin-search">
             <Search size={16} />
-            <span className="sr-only">Search members by email or user ID</span>
+            <span className="sr-only">
+              {t(
+                "Search members by email or user ID",
+                "အီးမေးလ် သို့မဟုတ် user ID ဖြင့် အဖွဲ့ဝင်ရှာရန်",
+              )}
+            </span>
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search email or user ID"
+              placeholder={t("Search email or user ID", "အီးမေးလ် သို့မဟုတ် user ID ရှာပါ")}
             />
           </label>
         </div>
-        <div className="admin-filters" aria-label="Filter members">
+        <div className="admin-filters" aria-label={t("Filter members", "အဖွဲ့ဝင်များ စစ်ထုတ်ရန်")}>
           {filters.map((item) => (
             <button
               type="button"
@@ -322,26 +382,28 @@ function AdminPage() {
 
         {directoryQuery.isPending ? (
           <div className="admin-empty" role="status">
-            Loading the member directory…
+            {t("Loading the member directory…", "အဖွဲ့ဝင် လမ်းညွှန်ကို ရယူနေသည်…")}
           </div>
         ) : visibleUsers.length === 0 ? (
-          <div className="admin-empty">No members match this view.</div>
+          <div className="admin-empty">
+            {t("No members match this view.", "ဤမြင်ကွင်းနှင့် ကိုက်ညီသော အဖွဲ့ဝင် မရှိပါ။")}
+          </div>
         ) : (
           <>
             <div className="admin-table-wrap">
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>Member</th>
-                    <th>Joined</th>
-                    <th>Plan</th>
-                    <th>Status</th>
-                    <th>Approved at</th>
-                    <th>Expires</th>
-                    <th>Journal trades</th>
-                    <th>Current streak (UTC days)</th>
-                    <th>Request note</th>
-                    <th>Actions</th>
+                    <th>{t("Member", "အဖွဲ့ဝင်")}</th>
+                    <th>{t("Joined", "ပါဝင်ချိန်")}</th>
+                    <th>{t("Plan", "အစီအစဉ်")}</th>
+                    <th>{t("Status", "အခြေအနေ")}</th>
+                    <th>{t("Approved at", "အတည်ပြုချိန်")}</th>
+                    <th>{t("Expires", "သက်တမ်းကုန်ဆုံးချိန်")}</th>
+                    <th>{t("Journal trades", "ဂျာနယ် Trade များ")}</th>
+                    <th>{t("Current streak (UTC days)", "လက်ရှိ streak (UTC ရက်)")}</th>
+                    <th>{t("Request note", "တောင်းဆိုမှု မှတ်ချက်")}</th>
+                    <th>{t("Actions", "လုပ်ဆောင်ချက်များ")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -354,7 +416,10 @@ function AdminPage() {
                           <button
                             type="button"
                             className="admin-copy-id"
-                            aria-label={`Copy user ID for ${member.email}`}
+                            aria-label={t(
+                              `Copy user ID for ${member.email}`,
+                              `${member.email} အတွက် user ID copy လုပ်ရန်`,
+                            )}
                             onClick={() => void navigator.clipboard.writeText(member.id)}
                           >
                             <span>{member.id}</span>
@@ -369,7 +434,7 @@ function AdminPage() {
                         </td>
                         <td>
                           <span className={`admin-state ${member.state}`}>
-                            {member.subscriptionStatus ?? member.state}
+                            {memberStateLabel(member.subscriptionStatus ?? member.state, t)}
                           </span>
                         </td>
                         <td>{formatDate(member.approvedAt)}</td>
@@ -377,14 +442,19 @@ function AdminPage() {
                           {member.expiresAt ? (
                             <>
                               <span>{formatDate(member.expiresAt)}</span>
-                              <small>{formatRemainingDays(member.expiresAt)}</small>
+                              <small>{formatRemainingDays(member.expiresAt, t)}</small>
                             </>
                           ) : (
                             "—"
                           )}
                         </td>
                         <td>{member.tradeCount ?? 0}</td>
-                        <td>{member.currentStreak ?? 0} days</td>
+                        <td>
+                          {t(
+                            `${member.currentStreak ?? 0} days`,
+                            `ရက် ${member.currentStreak ?? 0}`,
+                          )}
+                        </td>
                         <td className="admin-note-cell" title={member.telegramNote ?? undefined}>
                           {member.telegramNote || "—"}
                         </td>
@@ -409,11 +479,16 @@ function AdminPage() {
                                     pendingRequest.id,
                                   )
                                 }
-                                aria-label={`Approve ${pendingRequest.plan} request for ${member.email}`}
+                                aria-label={t(
+                                  `Approve ${pendingRequest.plan} request for ${member.email}`,
+                                  `${member.email} အတွက် ${pendingRequest.plan} တောင်းဆိုမှုကို အတည်ပြုရန်`,
+                                )}
                                 aria-busy={workingId === pendingRequest.id}
                               >
                                 <Check size={15} />
-                                {workingId === pendingRequest.id ? "Saving…" : "Approve"}
+                                {workingId === pendingRequest.id
+                                  ? t("Saving…", "သိမ်းနေသည်…")
+                                  : t("Approve", "အတည်ပြုရန်")}
                               </button>
                               <button
                                 type="button"
@@ -429,7 +504,10 @@ function AdminPage() {
                                     pendingRequest.id,
                                   )
                                 }
-                                aria-label={`Reject request for ${member.email}`}
+                                aria-label={t(
+                                  `Reject request for ${member.email}`,
+                                  `${member.email} ၏ တောင်းဆိုမှုကို ပယ်ချရန်`,
+                                )}
                               >
                                 <X size={15} />
                               </button>
@@ -442,14 +520,21 @@ function AdminPage() {
                                 className="admin-text-action danger"
                                 disabled={Boolean(workingId)}
                                 onClick={() => {
-                                  if (window.confirm(`Revoke Pro access for ${member.email}?`))
+                                  if (
+                                    window.confirm(
+                                      t(
+                                        `Revoke Pro access for ${member.email}?`,
+                                        `${member.email} ၏ Pro အသုံးပြုခွင့်ကို ရုပ်သိမ်းမလား?`,
+                                      ),
+                                    )
+                                  )
                                     void postAction(
                                       { operation: "revoke", targetUserId: member.id },
                                       member.id,
                                     );
                                 }}
                               >
-                                Revoke Pro
+                                {t("Revoke Pro", "Revoke Pro")}
                               </button>
                             )}
                             {member.state !== "active" && (
@@ -459,7 +544,7 @@ function AdminPage() {
                                 disabled={Boolean(workingId)}
                                 onClick={() => openGrant(member)}
                               >
-                                <Crown size={14} /> Grant Pro
+                                <Crown size={14} /> {t("Grant Pro", "Grant Pro")}
                               </button>
                             )}
                           </div>
@@ -481,7 +566,10 @@ function AdminPage() {
                         <button
                           type="button"
                           className="admin-copy-id"
-                          aria-label={`Copy user ID for ${member.email}`}
+                          aria-label={t(
+                            `Copy user ID for ${member.email}`,
+                            `${member.email} အတွက် user ID copy လုပ်ရန်`,
+                          )}
                           onClick={() => void navigator.clipboard.writeText(member.id)}
                         >
                           <span>{member.id}</span>
@@ -489,34 +577,35 @@ function AdminPage() {
                         </button>
                       </div>
                       <span className={`admin-state ${member.state}`}>
-                        {member.subscriptionStatus ?? member.state}
+                        {memberStateLabel(member.subscriptionStatus ?? member.state, t)}
                       </span>
                     </div>
                     <div className="admin-member-card-facts">
                       <div>
-                        <span>Plan</span>
+                        <span>{t("Plan", "အစီအစဉ်")}</span>
                         <strong>
                           {member.currentPlan
                             ? `${member.currentPlan === "weekly" ? "Weekly" : "Monthly"} Pro`
-                            : "No active plan"}
+                            : t("No active plan", "အသက်ဝင်သော အစီအစဉ် မရှိပါ")}
                         </strong>
                       </div>
                       <div>
-                        <span>Approved</span>
+                        <span>{t("Approved", "အတည်ပြုချိန်")}</span>
                         <strong>{formatDateOnly(member.approvedAt)}</strong>
                       </div>
                       <div>
-                        <span>Expires</span>
+                        <span>{t("Expires", "သက်တမ်းကုန်ဆုံးချိန်")}</span>
                         <strong>
                           {member.expiresAt
-                            ? `${formatDateOnly(member.expiresAt)} · ${formatRemainingDays(member.expiresAt)}`
+                            ? `${formatDateOnly(member.expiresAt)} · ${formatRemainingDays(member.expiresAt, t)}`
                             : "—"}
                         </strong>
                       </div>
                     </div>
                     {pendingRequest && (
                       <p className="admin-member-card-note">
-                        Request note: {member.telegramNote || "No note provided"}
+                        {t("Request note:", "တောင်းဆိုမှု မှတ်ချက်:")}{" "}
+                        {member.telegramNote || t("No note provided", "မှတ်ချက် မပေးထားပါ")}
                       </p>
                     )}
                     <div className="admin-member-card-actions">
@@ -538,7 +627,9 @@ function AdminPage() {
                             }
                           >
                             <Check size={15} />
-                            {workingId === pendingRequest.id ? "Saving…" : "Approve"}
+                            {workingId === pendingRequest.id
+                              ? t("Saving…", "သိမ်းနေသည်…")
+                              : t("Approve", "အတည်ပြုရန်")}
                           </button>
                           <button
                             type="button"
@@ -555,7 +646,7 @@ function AdminPage() {
                               )
                             }
                           >
-                            <X size={15} /> Reject
+                            <X size={15} /> {t("Reject", "ပယ်ချရန်")}
                           </button>
                         </>
                       )}
@@ -565,14 +656,21 @@ function AdminPage() {
                           className="admin-card-secondary"
                           disabled={Boolean(workingId)}
                           onClick={() => {
-                            if (window.confirm(`Revoke Pro access for ${member.email}?`))
+                            if (
+                              window.confirm(
+                                t(
+                                  `Revoke Pro access for ${member.email}?`,
+                                  `${member.email} ၏ Pro အသုံးပြုခွင့်ကို ရုပ်သိမ်းမလား?`,
+                                ),
+                              )
+                            )
                               void postAction(
                                 { operation: "revoke", targetUserId: member.id },
                                 member.id,
                               );
                           }}
                         >
-                          Revoke Pro
+                          {t("Revoke Pro", "Revoke Pro")}
                         </button>
                       ) : (
                         <button
@@ -581,7 +679,7 @@ function AdminPage() {
                           disabled={Boolean(workingId)}
                           onClick={() => openGrant(member)}
                         >
-                          <Crown size={14} /> Grant Pro
+                          <Crown size={14} /> {t("Grant Pro", "Grant Pro")}
                         </button>
                       )}
                     </div>
@@ -592,10 +690,14 @@ function AdminPage() {
           </>
         )}
         <details className="admin-data-note">
-          <summary>Directory data and UTC streak details</summary>
+          <summary>
+            {t("Directory data and UTC streak details", "လမ်းညွှန် data နှင့် UTC streak အသေးစိတ်")}
+          </summary>
           <p>
-            Journal totals and streaks are calculated from signed-in account records; the streak
-            uses UTC calendar days. Payment notes are limited to 500 characters.
+            {t(
+              "Journal totals and streaks are calculated from signed-in account records; the streak uses UTC calendar days. Payment notes are limited to 500 characters.",
+              "ဂျာနယ် စုစုပေါင်းနှင့် streak များကို sign in လုပ်ထားသော အကောင့်မှတ်တမ်းများမှ တွက်ချက်သည်။ streak သည် UTC ပြက္ခဒိန်ရက်များကို အသုံးပြုသည်။ ငွေပေးချေမှု မှတ်ချက်များကို စာလုံး 500 အထိသာ ထားရှိသည်။",
+            )}
           </p>
         </details>
       </section>
@@ -608,14 +710,19 @@ function AdminPage() {
           onClick={() => setShowAudit((value) => !value)}
         >
           <span>
-            <History size={17} /> Recent admin activity
+            <History size={17} /> {t("Recent admin activity", "မကြာသေးမီ admin လုပ်ဆောင်ချက်များ")}
           </span>
-          <span>{showAudit ? "Hide" : "Show"}</span>
+          <span>{showAudit ? t("Hide", "ဖျောက်ရန်") : t("Show", "ပြရန်")}</span>
         </button>
         {showAudit && (
           <div className="admin-audit-list">
             {(directory?.auditLogs ?? []).length === 0 ? (
-              <p className="admin-empty">No subscription actions recorded yet.</p>
+              <p className="admin-empty">
+                {t(
+                  "No subscription actions recorded yet.",
+                  "Subscription လုပ်ဆောင်ချက်များ မှတ်တမ်းမတင်ရသေးပါ။",
+                )}
+              </p>
             ) : (
               directory?.auditLogs.map((entry) => (
                 <div className="admin-audit-row" key={entry.id}>
@@ -635,7 +742,7 @@ function AdminPage() {
       </section>
 
       <Link to="/" className="text-link admin-back">
-        <ArrowLeft size={14} /> Back to vault
+        <ArrowLeft size={14} /> {t("Back to vault", "Vault သို့ ပြန်ရန်")}
       </Link>
 
       <Dialog
@@ -646,13 +753,13 @@ function AdminPage() {
       >
         <DialogContent className="admin-grant-modal">
           <DialogHeader>
-            <span className="eyebrow">MANUAL ACCESS</span>
-            <DialogTitle>Grant Pro access</DialogTitle>
+            <span className="eyebrow">{t("MANUAL ACCESS", "ကိုယ်တိုင် ခွင့်ပြုမှု")}</span>
+            <DialogTitle>{t("Grant Pro access", "Pro အသုံးပြုခွင့် ပေးရန်")}</DialogTitle>
             <DialogDescription>{grantUser?.email}</DialogDescription>
           </DialogHeader>
           <form onSubmit={submitGrant}>
             <label>
-              Plan
+              {t("Plan", "အစီအစဉ်")}
               <select
                 value={grantPlan}
                 onChange={(event) => setGrantPlan(event.target.value as "weekly" | "monthly")}
@@ -662,16 +769,19 @@ function AdminPage() {
               </select>
             </label>
             <p className="admin-modal-note">
-              Weekly access lasts 7 days and Monthly Pro lasts 30 days. If this member already has
-              active access, the new period extends from the later of now or their current expiry.
-              The change and expiry are recorded in the admin audit log.
+              {t(
+                "Weekly access lasts 7 days and Monthly Pro lasts 30 days. If this member already has active access, the new period extends from the later of now or their current expiry. The change and expiry are recorded in the admin audit log.",
+                "Weekly အသုံးပြုခွင့်သည် 7 ရက်ကြာပြီး Monthly Pro သည် 30 ရက်ကြာသည်။ ဤအဖွဲ့ဝင်တွင် အသက်ဝင်သော အသုံးပြုခွင့် ရှိပြီးပါက ကာလအသစ်သည် ယခုအချိန် သို့မဟုတ် လက်ရှိသက်တမ်းကုန်ဆုံးချိန် နောက်ပိုင်းကစ၍ တိုးမည်ဖြစ်သည်။ ပြောင်းလဲမှုနှင့် သက်တမ်းကုန်ဆုံးချိန်ကို admin audit log တွင် မှတ်တမ်းတင်သည်။",
+              )}
             </p>
             <div className="admin-modal-actions">
               <button type="button" className="secondary-button" onClick={() => setGrantUser(null)}>
-                Cancel
+                {t("Cancel", "ပယ်ဖျက်ရန်")}
               </button>
               <button type="submit" className="primary-button" disabled={Boolean(workingId)}>
-                {workingId ? "Saving…" : "Grant access"}
+                {workingId
+                  ? t("Saving…", "သိမ်းနေသည်…")
+                  : t("Grant access", "အသုံးပြုခွင့် ပေးရန်")}
               </button>
             </div>
           </form>

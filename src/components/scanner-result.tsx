@@ -22,6 +22,7 @@ import type {
   ScannerScanResponse,
   WaitPlans,
 } from "@/lib/scanner-analysis";
+import { useLanguage } from "@/lib/i18n";
 
 const priceFormat = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
@@ -57,6 +58,7 @@ export function ScannerResultCard({
   isSaving: boolean;
   isSaved: boolean;
 }) {
+  const { t, isBurmese } = useLanguage();
   const verdictClass = result.verdict.toLowerCase();
   const sections: AnalysisSection[] = result.analysisSections ?? [
     { key: "trend", title: "Trend", text: result.reasoning.condition },
@@ -96,16 +98,24 @@ export function ScannerResultCard({
           <span className="scanner-kicker">
             <ScanLine size={13} />{" "}
             {result.mode === "automated"
-              ? "SCAN RESULT · AUTOMATED CZT"
-              : "SCAN RESULT · SCREENSHOT CZT + NEWS"}
+              ? t("SCAN RESULT · AUTOMATED CZT", "SCAN ရလဒ် · AUTOMATED CZT")
+              : t("SCAN RESULT · SCREENSHOT CZT + NEWS", "SCAN ရလဒ် · SCREENSHOT CZT + NEWS")}
           </span>
           <p className="result-meta">
-            Evaluated {dateTime(result.checkedAt)} · Candle {dateTime(result.market.candleAt)} ·
-            News {result.news.stale ? "stale" : "checked"}
+            {t("Evaluated", "စစ်ဆေးချိန်")} {dateTime(result.checkedAt)} · {t("Candle", "Candle")}{" "}
+            {dateTime(result.market.candleAt)} · {t("News", "News")}{" "}
+            {result.news.stale ? t("stale", "နောက်ကျ") : t("checked", "စစ်ပြီး")}
           </p>
         </div>
-        <span className="result-spot-chip">
-          <i aria-hidden="true" /> Spot (adjusted)
+        <span className="result-spot-chip-group">
+          {result.market.delayed && (
+            <span className="result-spot-chip delayed">
+              <i aria-hidden="true" /> DELAYED · WAIT
+            </span>
+          )}
+          <span className="result-spot-chip">
+            <i aria-hidden="true" /> {spot?.label ?? "Spot (adjusted)"}
+          </span>
         </span>
       </header>
 
@@ -128,7 +138,7 @@ export function ScannerResultCard({
 
         <div className="verdict-side">
           <div className="score-block">
-            <span className="pulse-label">CHECKLIST SCORE</span>
+            <span className="pulse-label">{t("CHECKLIST SCORE", "CHECKLIST ရမှတ်")}</span>
             <div className="score-ring-row">
               <svg className="score-ring" viewBox="0 0 64 64" aria-hidden="true">
                 <circle cx="32" cy="32" r="27" className="score-ring-track" />
@@ -145,17 +155,28 @@ export function ScannerResultCard({
               </svg>
               <strong className="numeric">{result.confidence}%</strong>
             </div>
-            <small>Confluence checklist, not a win-probability estimate.</small>
+            <small>
+              {t(
+                "Confluence checklist, not a win-probability estimate.",
+                "Confluence checklist သာဖြစ်ပြီး အောင်နိုင်ခြေခန့်မှန်းချက် မဟုတ်ပါ။",
+              )}
+            </small>
           </div>
           <div className="verdict-copy">
             <p>{result.reason}</p>
             {result.verdict === "WAIT" && (
               <p className="scanner-decision-note" role="status">
                 <strong>
-                  Rejected by {failedGates.join(" + ")} gate{failedGates.length > 1 ? "s" : ""}.
+                  {t(
+                    `Rejected by ${failedGates.join(" + ")} gate${failedGates.length > 1 ? "s" : ""}.`,
+                    `${failedGates.join(" + ")} gate ကြောင့် ပယ်ချထားသည်။`,
+                  )}
                 </strong>
                 {failedDataGates.length > 0 &&
-                  ` Failed data checks: ${failedDataGates.join(", ")}.`}
+                  t(
+                    ` Failed data checks: ${failedDataGates.join(", ")}.`,
+                    ` မအောင်မြင်သော data check များ: ${failedDataGates.join(", ")}။`,
+                  )}
               </p>
             )}
             {result.blockingReasons.length > 1 && (
@@ -196,10 +217,12 @@ export function ScannerResultCard({
           {result.verdict !== "WAIT" && (
             <>
               <span>
-                <i className="legend-profit" aria-hidden="true" /> Profit zone (entry → TP)
+                <i className="legend-profit" aria-hidden="true" />{" "}
+                {t("Profit zone (entry → TP)", "အမြတ်ဇုန် (Entry → TP)")}
               </span>
               <span>
-                <i className="legend-risk" aria-hidden="true" /> Risk zone (entry → SL)
+                <i className="legend-risk" aria-hidden="true" />{" "}
+                {t("Risk zone (entry → SL)", "အန္တရာယ်ဇုန် (Entry → SL)")}
               </span>
             </>
           )}
@@ -225,7 +248,10 @@ export function ScannerResultCard({
       <div className="result-levels">
         <Level label="Entry" value={result.levels.entry} />
         <Level label="Stop loss" value={result.levels.stopLoss} tag="SL" tagTone="risk" />
-        <Level label="Breakeven (+1R)" value={result.execution.breakevenAt} />
+        <Level
+          label={t("Breakeven (+1R)", "Breakeven (+1R)")}
+          value={result.execution.breakevenAt}
+        />
         <Level label="Take profit" value={result.levels.takeProfit} tag="TP" tagTone="profit" />
         <Level
           label="R : R"
@@ -236,21 +262,34 @@ export function ScannerResultCard({
       </div>
       {result.verdict === "WAIT" && (
         <p className="result-wait-note">
-          No active trade levels: the CZT checklist has not issued a setup. The exact candle-close
-          triggers for both directions are listed below.
+          {t(
+            "No active trade levels: the CZT checklist has not issued a setup. The exact candle-close triggers for both directions are listed below.",
+            "Active trade level မရှိပါ — CZT checklist မှ setup မထုတ်ရသေးပါ။ BUY နှင့် SELL အတွက် candle ပိတ်မှု trigger အတိအကျကို အောက်တွင် ဖော်ပြထားသည်။",
+          )}
         </p>
       )}
-      <p className="scanner-trailing-rule">{result.execution.trailRule}</p>
+      <p className="scanner-trailing-rule">
+        {isBurmese
+          ? "ဈေးသည် +1R ရောက်ပါက SL ကို breakeven သို့ ရွှေ့ပါ။ +2R ရောက်ပါက candle ပိတ်မှု အတည်ပြုပြီးမှသာ နောက်ဆုံး structure နောက်တွင် trail လုပ်ပါ။"
+          : result.execution.trailRule}
+      </p>
 
       <div className="result-analysis-grid">
         {sections.map((section) => {
           const Icon = SECTION_ICONS[section.key] ?? Layers;
+          const title = isBurmese && section.titleMy ? section.titleMy : section.title;
+          const text =
+            isBurmese && section.textMy
+              ? section.textMy
+              : isBurmese
+                ? t(section.text, section.text)
+                : section.text;
           return (
             <article key={section.key} className="result-analysis-item">
               <span className="result-analysis-title">
-                <Icon size={13} /> {section.title}
+                <Icon size={13} /> {title}
               </span>
-              <p>{section.text}</p>
+              <p>{text}</p>
             </article>
           );
         })}
@@ -258,10 +297,12 @@ export function ScannerResultCard({
 
       <div className="result-mentor">
         <span className="scanner-section-label">
-          <ShieldCheck size={13} /> AI MENTOR · မြန်မာ
+          <ShieldCheck size={13} /> {isBurmese ? "AI MENTOR · မြန်မာ+Eng" : "AI MENTOR · ENGLISH"}
         </span>
-        <p lang="my" className="mentor-burmese">
-          {result.mentorBurmese ?? result.mentorNote}
+        <p lang={isBurmese ? "my" : "en"} className="mentor-burmese">
+          {isBurmese
+            ? (result.mentorBurmese ?? result.mentorNote)
+            : `${result.verdict} ${result.verdict === "WAIT" ? "—" : "setup —"} ${result.mentorNote}`}
         </p>
       </div>
 
@@ -273,7 +314,7 @@ export function ScannerResultCard({
         {checks.map(([label, passed]) => (
           <span key={label} className={passed ? "passed" : "failed"}>
             {passed ? <Check size={12} /> : <X size={12} />}
-            {label}
+            {checkLabel(label, t)}
           </span>
         ))}
       </div>
@@ -284,8 +325,10 @@ export function ScannerResultCard({
           <span>
             {result.news.event.title}
             <small>
-              {dateTime(result.news.event.timestamp)} · high impact USD{" "}
-              {result.checks.newsCaution ? "window" : "release"}
+              {dateTime(result.news.event.timestamp)} ·{" "}
+              {result.checks.newsCaution
+                ? t("high impact USD window", "high-impact USD သတင်းအချိန်")
+                : t("high impact USD release", "high-impact USD သတင်းထွက်ချိန်")}
             </small>
           </span>
         </div>
@@ -304,7 +347,11 @@ export function ScannerResultCard({
         ) : (
           <BookmarkPlus size={14} />
         )}
-        {isSaved ? "Saved to Journal" : isSaving ? "Saving…" : "Save to Journal"}
+        {isSaved
+          ? t("Saved to Journal", "Journal သို့ သိမ်းပြီး")
+          : isSaving
+            ? t("Saving…", "သိမ်းနေသည်…")
+            : t("Save to Journal", "Journal သို့ သိမ်းရန်")}
       </button>
     </section>
   );
@@ -564,61 +611,94 @@ function ResultZoneChart({
   );
 }
 
+function checkLabel(label: string, t: (english: string, burmese: string) => string): string {
+  switch (label) {
+    case "Session open":
+      return t(label, "Session ဖွင့်နေခြင်း");
+    case "Fresh candle":
+      return t(label, "Candle အသစ် / DELAYED မဟုတ်ခြင်း");
+    case "ATR regime":
+      return t(label, "ATR regime");
+    case "Level reaction":
+      return t(label, "Level reaction");
+    case "Volume aligned":
+      return t(label, "Volume ကိုက်ညီမှု");
+    case "Risk / reward ≥ 1:3":
+      return t(label, "R:R ≥ 1:3");
+    case "USD news gate":
+      return t(label, "USD news gate");
+    default:
+      return label;
+  }
+}
+
 function WaitPlansBlock({ waitPlans }: { waitPlans: WaitPlans }) {
+  const { t, isBurmese } = useLanguage();
   return (
     <div className="wait-plans">
       <div className="wait-plans-head">
         <span className="scanner-section-label">
-          <ScanLine size={13} /> WAIT · EXACT CANDLE-CLOSE TRIGGERS
+          <ScanLine size={13} />{" "}
+          {t("WAIT · EXACT CANDLE-CLOSE TRIGGERS", "WAIT · CANDLE ပိတ်မှု TRIGGER အတိအကျ")}
         </span>
         <p>
-          You need one completed candle close that satisfies a condition below. The engine re-checks
-          every gate on the next scan; these levels do not place an order.
+          {t(
+            "You need one completed candle close that satisfies a condition below. The engine re-checks every gate on the next scan; these levels do not place an order.",
+            "အောက်ပါ အခြေအနေတစ်ခုနှင့် ကိုက်ညီသော ပိတ်ပြီးသား candle တစ်ခု လိုအပ်သည်။ နောက် scan တွင် engine က gate အားလုံးကို ပြန်စစ်မည်ဖြစ်ပြီး ဤ level များသည် order တင်ခြင်း မဟုတ်ပါ။",
+          )}
         </p>
       </div>
       <div className="wait-plan-grid">
-        {[waitPlans.buy, waitPlans.sell].map((plan) => (
-          <article key={plan.direction} className={`wait-plan ${plan.direction.toLowerCase()}`}>
-            <header>
-              <span className={`wait-dir ${plan.direction.toLowerCase()}`}>
-                {plan.direction === "BUY" ? (
-                  <ArrowUpRight size={15} />
-                ) : (
-                  <ArrowDownRight size={15} />
-                )}
-                {plan.direction} SETUP
-              </span>
-              <small>Spot (adjusted)</small>
-            </header>
-            <div className="wait-scenarios">
-              <div>
-                <span className="wait-scenario-label">Breakout close</span>
-                <strong className="numeric">
-                  {plan.direction === "BUY" ? ">" : "<"} {money(plan.breakout.level)}
-                </strong>
-                <small>
-                  Entry {money(plan.breakout.entry)} · SL {money(plan.breakout.stopLoss)} · TP{" "}
-                  {money(plan.breakout.takeProfit)} · 1:{plan.breakout.riskReward}
-                </small>
+        {[waitPlans.buy, waitPlans.sell].map((plan) => {
+          const conditions =
+            isBurmese && plan.conditionsMy?.length ? plan.conditionsMy : plan.conditions;
+          return (
+            <article key={plan.direction} className={`wait-plan ${plan.direction.toLowerCase()}`}>
+              <header>
+                <span className={`wait-dir ${plan.direction.toLowerCase()}`}>
+                  {plan.direction === "BUY" ? (
+                    <ArrowUpRight size={15} />
+                  ) : (
+                    <ArrowDownRight size={15} />
+                  )}
+                  {plan.direction} SETUP
+                </span>
+                <small>{isBurmese ? "Spot (candle data)" : "Spot (adjusted)"}</small>
+              </header>
+              <div className="wait-scenarios">
+                <div>
+                  <span className="wait-scenario-label">
+                    {t("Breakout close", "Breakout ပိတ်မှု")}
+                  </span>
+                  <strong className="numeric">
+                    {plan.direction === "BUY" ? ">" : "<"} {money(plan.breakout.level)}
+                  </strong>
+                  <small>
+                    Entry {money(plan.breakout.entry)} · SL {money(plan.breakout.stopLoss)} · TP{" "}
+                    {money(plan.breakout.takeProfit)} · 1:{plan.breakout.riskReward}
+                  </small>
+                </div>
+                <div>
+                  <span className="wait-scenario-label">
+                    {t("Sweep & reclaim", "Sweep & reclaim")}
+                  </span>
+                  <strong className="numeric">
+                    {plan.direction === "BUY" ? "reclaim" : "reject"} {money(plan.reclaim.level)}
+                  </strong>
+                  <small>
+                    Entry {money(plan.reclaim.entry)} · SL {money(plan.reclaim.stopLoss)} · TP{" "}
+                    {money(plan.reclaim.takeProfit)} · 1:{plan.reclaim.riskReward}
+                  </small>
+                </div>
               </div>
-              <div>
-                <span className="wait-scenario-label">Sweep &amp; reclaim</span>
-                <strong className="numeric">
-                  {plan.direction === "BUY" ? "reclaim" : "reject"} {money(plan.reclaim.level)}
-                </strong>
-                <small>
-                  Entry {money(plan.reclaim.entry)} · SL {money(plan.reclaim.stopLoss)} · TP{" "}
-                  {money(plan.reclaim.takeProfit)} · 1:{plan.reclaim.riskReward}
-                </small>
-              </div>
-            </div>
-            <ul className="wait-conditions">
-              {plan.conditions.map((condition) => (
-                <li key={condition}>{condition}</li>
-              ))}
-            </ul>
-          </article>
-        ))}
+              <ul className="wait-conditions">
+                {conditions.map((condition) => (
+                  <li key={condition}>{condition}</li>
+                ))}
+              </ul>
+            </article>
+          );
+        })}
       </div>
     </div>
   );

@@ -22,14 +22,17 @@ import {
 import type { Session } from "@supabase/supabase-js";
 import type { Json, ScannerSignalRow } from "@/lib/supabase";
 import { getSupabaseClient } from "@/lib/supabase";
-import type {
-  ScannerAnalysis,
-  ScannerScanResponse,
-  ScannerTimeframe,
+import {
+  SCANNER_TIMEFRAMES,
+  timeframeSeconds,
+  type ScannerAnalysis,
+  type ScannerScanResponse,
+  type ScannerTimeframe,
 } from "@/lib/scanner-analysis";
 import { getMarketSession } from "@/lib/market-session";
 import { ScannerScanOverlay } from "@/components/scanner-scan-overlay";
 import { ScannerResultCard } from "@/components/scanner-result";
+import { useLanguage } from "@/lib/i18n";
 
 const supabase = getSupabaseClient();
 
@@ -64,8 +67,9 @@ const dateTime = (value: string) =>
     minute: "2-digit",
   });
 
-export function ScannerConsole() {
+export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimeframe }) {
   const queryClient = useQueryClient();
+  const { t } = useLanguage();
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
@@ -76,7 +80,8 @@ export function ScannerConsole() {
   const [authError, setAuthError] = useState("");
   const [mode, setMode] = useState<ScannerMode>("automated");
   const [levels, setLevels] = useState({ entry: "", stopLoss: "", takeProfit: "" });
-  const [referenceTimeframe, setReferenceTimeframe] = useState<ScannerTimeframe>("15M");
+  const [referenceTimeframe, setReferenceTimeframe] = useState<ScannerTimeframe>(timeframe);
+  const [lastScanTimeframe, setLastScanTimeframe] = useState<ScannerTimeframe>(timeframe);
   const [referenceSession, setReferenceSession] = useState(() => getMarketSession(new Date()).name);
   const [cvdBias, setCvdBias] = useState<"bullish" | "bearish" | "neutral">("neutral");
   const [file, setFile] = useState<File | null>(null);
@@ -118,6 +123,11 @@ export function ScannerConsole() {
       authListener.subscription.unsubscribe();
     };
   }, [queryClient]);
+
+  useEffect(() => {
+    setReferenceTimeframe(timeframe);
+    lastAutoWindow.current = "";
+  }, [timeframe]);
 
   useEffect(() => {
     if (!file) {
@@ -308,16 +318,27 @@ export function ScannerConsole() {
 
   useEffect(() => {
     if (!session || !autoEnabled || !subscriptionStatusQuery.data?.active) return;
+    const intervalMs = timeframeSeconds[timeframe] * 1000;
+    const graceMs = Math.min(15_000, intervalMs / 5);
+    const tickMs = Math.min(5_000, Math.max(1_000, Math.floor(intervalMs / 12)));
     const timer = window.setInterval(() => {
-      const now = new Date();
-      if (now.getUTCMinutes() % 15 !== 0 || now.getUTCSeconds() > 15) return;
-      const windowKey = new Date(Math.floor(now.getTime() / 900_000) * 900_000).toISOString();
+      const now = Date.now();
+      const windowStart = Math.floor(now / intervalMs) * intervalMs;
+      if (now - windowStart > graceMs) return;
+      const windowKey = `${timeframe}:${new Date(windowStart).toISOString()}`;
       if (lastAutoWindow.current === windowKey || scanPending) return;
       lastAutoWindow.current = windowKey;
-      triggerScan({ scanMode: "automated", attemptId: crypto.randomUUID() });
-    }, 5_000);
+      triggerScan({ scanMode: "automated", timeframe, attemptId: crypto.randomUUID() });
+    }, tickMs);
     return () => window.clearInterval(timer);
-  }, [session, autoEnabled, scanPending, subscriptionStatusQuery.data?.active, triggerScan]);
+  }, [
+    session,
+    autoEnabled,
+    scanPending,
+    subscriptionStatusQuery.data?.active,
+    triggerScan,
+    timeframe,
+  ]);
 
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -393,14 +414,16 @@ export function ScannerConsole() {
     scanMutation.reset();
     setOverlayKey((key) => key + 1);
     setOverlayOpen(true);
-    scanMutation.mutate({ scanMode: "automated", attemptId: crypto.randomUUID() });
+    setLastScanTimeframe(timeframe);
+    scanMutation.mutate({ scanMode: "automated", timeframe, attemptId: crypto.randomUUID() });
   }
 
   function retryOverlayScan() {
     setSaveError("");
     scanMutation.reset();
     setOverlayKey((key) => key + 1);
-    scanMutation.mutate({ scanMode: "automated", attemptId: crypto.randomUUID() });
+    setLastScanTimeframe(timeframe);
+    scanMutation.mutate({ scanMode: "automated", timeframe, attemptId: crypto.randomUUID() });
   }
 
   function closeOverlay() {
@@ -484,11 +507,16 @@ export function ScannerConsole() {
         <div className="scanner-auth-mark">
           <LockKeyhole size={19} />
         </div>
-        <div className="eyebrow">PRIVATE SIGNAL HISTORY</div>
-        <h2>Sign in to your scanner</h2>
-        <p>Use your DELTA VAULT account to run scans and keep your notes and outcomes private.</p>
+        <div className="eyebrow">{t("PRIVATE SIGNAL HISTORY", "ကိုယ်ပိုင် signal မှတ်တမ်း")}</div>
+        <h2>{t("Sign in to your scanner", "သင့် scanner သို့ ဝင်ရန် sign in လုပ်ပါ")}</h2>
+        <p>
+          {t(
+            "Use your DELTA VAULT account to run scans and keep your notes and outcomes private.",
+            "Scan လုပ်ရန်နှင့် သင့်မှတ်စုများကို ကိုယ်ပိုင်ထားရန် DELTA VAULT အကောင့်ကို သုံးပါ။",
+          )}
+        </p>
         <form className="scanner-auth-form" onSubmit={submitAuth}>
-          <label htmlFor="scanner-email">Email</label>
+          <label htmlFor="scanner-email">{t("Email", "အီးမေးလ်")}</label>
           <input
             id="scanner-email"
             type="email"
@@ -497,7 +525,7 @@ export function ScannerConsole() {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
-          <label htmlFor="scanner-password">Password</label>
+          <label htmlFor="scanner-password">{t("Password", "စကားဝှက်")}</label>
           <input
             id="scanner-password"
             type="password"
@@ -509,7 +537,9 @@ export function ScannerConsole() {
           />
           {authMode === "signup" && (
             <>
-              <label htmlFor="scanner-confirm-password">Confirm password</label>
+              <label htmlFor="scanner-confirm-password">
+                {t("Confirm password", "စကားဝှက် ထပ်မံထည့်ပါ")}
+              </label>
               <input
                 id="scanner-confirm-password"
                 type="password"
@@ -532,7 +562,9 @@ export function ScannerConsole() {
             </p>
           )}
           <button className="primary-button scanner-submit" type="submit">
-            {authMode === "signin" ? "Sign in" : "Create account"}
+            {authMode === "signin"
+              ? t("Sign in", "Sign in")
+              : t("Create account", "အကောင့်ဖန်တီးရန်")}
           </button>
         </form>
         <button
@@ -545,11 +577,15 @@ export function ScannerConsole() {
           }}
         >
           {authMode === "signin"
-            ? "New to DELTA VAULT? Create an account"
-            : "Already registered? Sign in"}
+            ? t("New to DELTA VAULT? Create an account", "DELTA VAULT အသစ်လား? အကောင့်ဖန်တီးပါ")
+            : t("Already registered? Sign in", "အကောင့်ရှိပြီးလား? Sign in လုပ်ပါ")}
         </button>
         <div className="scanner-auth-foot">
-          <ShieldCheck size={14} /> Row-level security isolates each account&apos;s signals.
+          <ShieldCheck size={14} />{" "}
+          {t(
+            "Row-level security isolates each account's signals.",
+            "Account တစ်ခုချင်းစီ၏ signal များကို row-level security ဖြင့် သီးခြားထားသည်။",
+          )}
         </div>
       </section>
     );
@@ -575,10 +611,11 @@ export function ScannerConsole() {
       <section className="scanner-toolbar glass">
         <div>
           <span className="scanner-kicker">
-            <Activity size={13} /> XAUUSD · 15-MINUTE STRUCTURE
+            <Activity size={13} /> XAUUSD · {timeframe} STRUCTURE
           </span>
           <p className="caption">
-            Signed in as <strong className="scanner-email">{session.user.email}</strong>
+            {t("Signed in as", "အကောင့်ဝင်ထားသူ")}{" "}
+            <strong className="scanner-email">{session.user.email}</strong>
           </p>
         </div>
         <div className="scanner-toolbar-actions">
@@ -588,7 +625,12 @@ export function ScannerConsole() {
               checked={autoEnabled}
               onChange={(event) => setAutoEnabled(event.target.checked)}
             />
-            <span>Auto scan each 15m close</span>
+            <span>
+              {t(
+                `Auto scan each ${timeframe} close`,
+                `${timeframe} candle ပိတ်တိုင်း အလိုအလျောက် scan`,
+              )}
+            </span>
           </label>
           <button
             type="button"
@@ -613,10 +655,10 @@ export function ScannerConsole() {
             <div className="scanner-section-head">
               <div>
                 <span className="eyebrow">CZT · RULE-BASED ENGINE</span>
-                <h2>Run a disciplined scan</h2>
+                <h2>{t("Run a disciplined scan", "စည်းကမ်းရှိစွာ scan လုပ်ပါ")}</h2>
               </div>
               <span className="scanner-private">
-                <LockKeyhole size={12} /> ACCOUNT PRIVATE
+                <LockKeyhole size={12} /> {t("ACCOUNT PRIVATE", "အကောင့်တွင်သာ")}
               </span>
             </div>
             <div className="scanner-mode-switch" role="group" aria-label="Choose scan mode">
@@ -626,7 +668,7 @@ export function ScannerConsole() {
                 aria-pressed={mode === "automated"}
                 onClick={() => setMode("automated")}
               >
-                <Activity size={15} /> Automated scan
+                <Activity size={15} /> {t("Automated scan", "အလိုအလျောက် scan")}
               </button>
               <button
                 type="button"
@@ -634,7 +676,7 @@ export function ScannerConsole() {
                 aria-pressed={mode === "screenshot"}
                 onClick={() => setMode("screenshot")}
               >
-                <ImagePlus size={15} /> Screenshot levels
+                <ImagePlus size={15} /> {t("Screenshot levels", "Screenshot level များ")}
               </button>
             </div>
 
@@ -646,8 +688,8 @@ export function ScannerConsole() {
                       {field === "entry"
                         ? "Entry"
                         : field === "stopLoss"
-                          ? "Stop loss"
-                          : "Take profit"}
+                          ? t("Stop loss", "SL")
+                          : t("Take profit", "TP")}
                       <input
                         inputMode="decimal"
                         type="number"
@@ -688,21 +730,34 @@ export function ScannerConsole() {
                 </div>
                 <div className="scanner-context-grid">
                   <label>
-                    Chart timeframe
+                    {t("Chart timeframe", "Chart timeframe")}
                     <select
                       value={referenceTimeframe}
                       onChange={(event) =>
                         setReferenceTimeframe(event.target.value as ScannerTimeframe)
                       }
                     >
-                      <option value="15M">15 minutes</option>
-                      <option value="1H">1 hour</option>
-                      <option value="4H">4 hours</option>
-                      <option value="1D">1 day</option>
+                      {SCANNER_TIMEFRAMES.map((period) => (
+                        <option key={period} value={period}>
+                          {period}
+                          {" · "}
+                          {period === "1M"
+                            ? t("1 minute", "1 မိနစ်")
+                            : period === "5M"
+                              ? t("5 minutes", "5 မိနစ်")
+                              : period === "15M"
+                                ? t("15 minutes", "15 မိနစ်")
+                                : period === "1H"
+                                  ? t("1 hour", "1 နာရီ")
+                                  : period === "4H"
+                                    ? t("4 hours", "4 နာရီ")
+                                    : t("1 day", "1 ရက်")}
+                        </option>
+                      ))}
                     </select>
                   </label>
                   <label>
-                    Observed session
+                    {t("Observed session", "တွေ့ရှိသော session")}
                     <select
                       value={referenceSession}
                       onChange={(event) => setReferenceSession(event.target.value)}
@@ -727,9 +782,9 @@ export function ScannerConsole() {
                       value={cvdBias}
                       onChange={(event) => setCvdBias(event.target.value as typeof cvdBias)}
                     >
-                      <option value="neutral">Neutral / unknown</option>
-                      <option value="bullish">Bullish</option>
-                      <option value="bearish">Bearish</option>
+                      <option value="neutral">{t("Neutral / unknown", "Neutral / မသိ")}</option>
+                      <option value="bullish">{t("Bullish", "Bullish")}</option>
+                      <option value="bearish">{t("Bearish", "Bearish")}</option>
                     </select>
                   </label>
                 </div>
@@ -753,13 +808,21 @@ export function ScannerConsole() {
                     <div className="scanner-upload-note">
                       <Upload size={15} />
                       <span>
-                        <strong>{file?.name ?? "No chart screenshot selected"}</strong>
-                        <small>Sent securely to the scanner endpoint for this analysis only</small>
+                        <strong>
+                          {file?.name ??
+                            t("No chart screenshot selected", "Chart screenshot မရွှေးထားပါ")}
+                        </strong>
+                        <small>
+                          {t(
+                            "Sent securely to the scanner endpoint for this analysis only",
+                            "ဤခွဲခြမ်းစိတ်ဖြာမှုအတွက်သာ scanner endpoint သို့ လုံခြုံစွာ ပို့သည်",
+                          )}
+                        </small>
                       </span>
                     </div>
                   )}
                   <label className="scanner-browse-button">
-                    Browse image
+                    {t("Browse image", "ပုံရွှေးရန်")}
                     <input
                       className="sr-only"
                       type="file"
@@ -771,10 +834,10 @@ export function ScannerConsole() {
                   </label>
                 </div>
                 <p className="scanner-disclosure">
-                  The screenshot and inputs are sent to the authenticated scanner endpoint. No
-                  vision provider is configured, so analysis uses fresh OHLCV candles and the live
-                  USD news gate rather than reading image pixels; CVD is an OHLCV approximation, not
-                  L2 order flow.
+                  {t(
+                    "The screenshot and inputs are sent to the authenticated scanner endpoint. No vision provider is configured, so analysis uses fresh OHLCV candles and the live USD news gate rather than reading image pixels; CVD is an OHLCV approximation, not L2 order flow.",
+                    "Screenshot နှင့် ထည့်သွင်းချက်များကို authenticated scanner endpoint သို့ ပို့သည်။ Vision provider မရှိသောကြောင့် ပုံ pixels ကို မဖတ်ဘဲ OHLCV candle အသစ်များနှင့် USD news gate ကို သုံးသည်။ CVD သည် OHLCV ခန့်မှန်းချက်ဖြစ်ပြီး L2 order flow မဟုတ်ပါ။",
+                  )}
                 </p>
               </div>
             )}
@@ -802,18 +865,24 @@ export function ScannerConsole() {
             >
               {scanMutation.isPending ? (
                 <>
-                  <LoaderCircle size={15} className="spin" /> Evaluating gates…
+                  <LoaderCircle size={15} className="spin" />{" "}
+                  {t("Evaluating gates…", "Gate များကို စစ်ဆေးနေသည်…")}
                 </>
               ) : (
                 <>
                   <ScanLine size={15} />{" "}
-                  {mode === "screenshot" ? "Analyze Screenshot (CZT + News)" : "Scan Market"}
+                  {mode === "screenshot"
+                    ? t("Analyze Screenshot (CZT + News)", "Screenshot စစ်ဆေးရန် (CZT + News)")
+                    : t(`Scan ${timeframe} Market`, `${timeframe} Market ကို Scan လုပ်ရန်`)}
                 </>
               )}
             </button>
             <p className="scanner-schedule-note">
-              <Clock3 size={13} /> Auto mode checks once per 15-minute close while this page is
-              open.
+              <Clock3 size={13} />{" "}
+              {t(
+                `Auto mode checks once per ${timeframe} candle close while this page is open.`,
+                `ဤစာမျက်နှာ ဖွင့်ထားစဉ် ${timeframe} candle ပိတ်တိုင်း အလိုအလျောက် တစ်ကြိမ် စစ်ဆေးသည်။`,
+              )}
             </p>
           </section>
 
@@ -831,9 +900,9 @@ export function ScannerConsole() {
           <section className="glass scanner-history-card">
             <div className="scanner-history-header">
               <div>
-                <span className="eyebrow">PRIVATE JOURNAL</span>
+                <span className="eyebrow">{t("PRIVATE JOURNAL", "ကိုယ်ပိုင်မှတ်တမ်း")}</span>
                 <h2>
-                  Signal history <small>{rows.length}</small>
+                  {t("Signal history", "Signal မှတ်တမ်း")} <small>{rows.length}</small>
                 </h2>
               </div>
               <button
@@ -852,21 +921,30 @@ export function ScannerConsole() {
                 aria-live="polite"
               >
                 <div className="scanner-attempt-heading">
-                  <strong>Latest attempt · {lastAttempt.state}</strong>
+                  <strong>
+                    {t("Latest attempt", "နောက်ဆုံးကြိုးစားမှု")} · {lastAttempt.state}
+                  </strong>
                   <time dateTime={lastAttempt.startedAt}>{dateTime(lastAttempt.startedAt)}</time>
                 </div>
                 <p>{lastAttempt.message}</p>
                 <small>
-                  {lastAttempt.mode === "screenshot" ? "Screenshot levels" : "Automated"} · attempt{" "}
-                  {lastAttempt.attemptId}
+                  {lastAttempt.mode === "screenshot"
+                    ? t("Screenshot levels", "Screenshot level များ")
+                    : t("Automated", "အလိုအလျောက်")}{" "}
+                  · attempt {lastAttempt.attemptId}
                 </small>
               </div>
             )}
             {history.isLoading ? (
-              <p className="scanner-empty">Loading saved signals…</p>
+              <p className="scanner-empty">
+                {t("Loading saved signals…", "သိမ်းထားသော signal များ ရယူနေသည်…")}
+              </p>
             ) : history.error ? (
               <p className="scanner-inline-error" role="alert">
-                History could not be loaded. Check your connection.
+                {t(
+                  "History could not be loaded. Check your connection.",
+                  "မှတ်တမ်းကို ရယူ၍ မရပါ။ သင့် connection ကို စစ်ဆေးပါ။",
+                )}
               </p>
             ) : rows.length ? (
               <div className="scanner-history-list">
@@ -881,8 +959,10 @@ export function ScannerConsole() {
               </div>
             ) : (
               <div className="scanner-empty">
-                No signals saved yet. Completed signals appear here; scan failures and blocked
-                attempts are shown above.
+                {t(
+                  "No signals saved yet. Completed signals appear here; scan failures and blocked attempts are shown above.",
+                  "Signal မသိမ်းရသေးပါ။ ပြီးစီးသော signal များ ဤနေရာတွင် ပေါ်ပါမည်။ Scan မအောင်မြင်မှုနှင့် ပိတ်ထားသော ကြိုးစားမှုများကို အပေါ်တွင် ပြထားသည်။",
+                )}
               </div>
             )}
           </section>
@@ -891,51 +971,74 @@ export function ScannerConsole() {
         <aside className="scanner-secondary-column">
           <section className="glass scanner-method-card">
             <div className="scanner-section-label">
-              <ShieldCheck size={15} /> CHECKLIST GATES
+              <ShieldCheck size={15} /> {t("CHECKLIST GATES", "CHECKLIST GATE များ")}
             </div>
-            <p>Signals fail closed if any required data or risk gate is missing.</p>
+            <p>
+              {t(
+                "Signals fail closed if any required data or risk gate is missing.",
+                "လိုအပ်သော data သို့မဟုတ် risk gate တစ်ခုခု မပြည့်မီပါက signal မထုတ်ပါ။",
+              )}
+            </p>
             <ul>
               <li>
-                <Check size={13} /> Liquidity sweep / value-area reaction
+                <Check size={13} />{" "}
+                {t(
+                  "Liquidity sweep / value-area reaction",
+                  "Liquidity sweep / value-area reaction",
+                )}
               </li>
               <li>
-                <Check size={13} /> Bar-volume delta proxy aligns
+                <Check size={13} />{" "}
+                {t("Bar-volume delta proxy aligns", "Bar-volume delta proxy ကိုက်ညီမှု")}
               </li>
               <li>
-                <Check size={13} /> ATR regime within configured bounds
+                <Check size={13} />{" "}
+                {t("ATR regime within configured bounds", "ATR regime သတ်မှတ်အပိုင်းအခြားအတွင်း")}
               </li>
               <li>
-                <Check size={13} /> Minimum 1:3 planned reward-to-risk
+                <Check size={13} /> {t("Minimum 1:3 planned reward-to-risk", "အနည်းဆုံး R:R 1:3")}
               </li>
               <li>
-                <Check size={13} /> USD high-impact event window clear
+                <Check size={13} />{" "}
+                {t("USD high-impact event window clear", "USD high-impact သတင်းအချိန် လွတ်နေခြင်း")}
               </li>
               <li>
-                <Check size={13} /> Fresh selected-timeframe candle and open session
+                <Check size={13} />{" "}
+                {t(
+                  "Fresh selected-timeframe candle and open session",
+                  "ရွှေးထားသော timeframe candle အသစ်နှင့် session ဖွင့်နေခြင်း",
+                )}
               </li>
             </ul>
           </section>
           <section className="glass scanner-source-card">
             <div className="scanner-section-label">
-              <CalendarClock size={15} /> SOURCE &amp; LIMITATIONS
+              <CalendarClock size={15} />{" "}
+              {t("SOURCE & LIMITATIONS", "SOURCE နှင့် ကန့်သတ်ချက်များ")}
             </div>
             <p>
-              Analysis OHLCV comes from Yahoo Finance continuous COMEX Gold Futures (GC=F). Each
-              scan reads the live XAUUSD spot quote at the same moment and subtracts the basis
-              (futures close − spot) from every candle and price level, so results are labeled Spot
-              (adjusted).
+              {t(
+                "1M, 5M and (when configured) every timeframe stream real-time XAU_USD spot candles from OANDA v20 through a server-side cache. OANDA volume is tick count, so CVD stays an OHLCV/tick-volume approximation. If OANDA is not configured, 15M+ fall back to Yahoo Finance GC=F converted to spot with the live futures–spot basis (Spot adjusted, delayed).",
+                "1M နှင့် 5M (နှင့် သတ်မှတ်ထားလျှင် timeframe အားလုံး) သည် OANDA v20 မှ တိုက်ရိုက် XAU_USD spot candle များကို server-side cache မှတစ်ဆင့် ရယူသည်။ OANDA volume သည် tick count ဖြစ်၍ CVD သည် OHLCV/tick-volume ခန့်မှန်းချက်သာ ဖြစ်သည်။ OANDA မသတ်မှတ်ထားလျှင် 15M အထက်ကို Yahoo Finance GC=F ကို spot သို့ ပြောင်း၍ သုံးသည် (Spot adjusted, နောက်ကျသည်)။",
+              )}
             </p>
             <p>
-              FX spot volume is not centralized; CVD is labeled OHLCV Approx. / Non-L2, not exchange
-              order flow.
+              {t(
+                "FX spot volume is not centralized; CVD is labeled OHLCV Approx. / Non-L2, not exchange order flow.",
+                "FX spot volume သည် ဗဟိုချုပ်ကိုင်မှုမရှိပါ။ CVD ကို OHLCV Approx. / Non-L2 ဟုသာ သတ်မှတ်ထားပြီး exchange order flow မဟုတ်ပါ။",
+              )}
             </p>
             <p>
-              Macro calendar and headlines use DELTA VAULT&apos;s existing USD news feed. If either
-              the candle stream or news gate is unavailable or stale, the result is WAIT.
+              {t(
+                "Macro calendar and headlines use DELTA VAULT's USD news feed. The news gate window scales with the selected timeframe; if the candle stream is stale/DELAYED or the news gate is unavailable, the result is WAIT.",
+                "Macro calendar နှင့် သတင်းများကို DELTA VAULT ၏ USD news feed မှ ရယူသည်။ News gate သည် ရွှေးထားသော timeframe အလိုက် ပြောင်းလဲသည်။ Candle feed နောက်ကျ (DELAYED) သို့မဟုတ် news gate မရနိုင်ပါက ရလဒ်သည် WAIT ဖြစ်သည်။",
+              )}
             </p>
             <p>
-              Rules-based educational analysis only. Not a forecast, investment advice, or order
-              execution.
+              {t(
+                "Rules-based educational analysis only. Not a forecast, investment advice, or order execution.",
+                "စည်းမျဉ်းအခြေပြု ပညာပေးခွဲခြမ်းစိတ်ဖြာမှုသာ ဖြစ်သည်။ ခန့်မှန်းချက်၊ ရင်းနှီးမှုအကြံဉာဏ် သို့မဟုတ် အမှာတင်ခြင်း မဟုတ်ပါ။",
+              )}
             </p>
           </section>
         </aside>
@@ -947,7 +1050,7 @@ export function ScannerConsole() {
             key={overlayKey}
             data={scanMutation.data ?? null}
             error={scanMutation.error}
-            timeframe="15M"
+            timeframe={lastScanTimeframe}
             onClose={closeOverlay}
             onRetry={retryOverlayScan}
           />
@@ -966,31 +1069,39 @@ function SubscriptionStatusPanel({
   loading: boolean;
   error: Error | null;
 }) {
+  const { t } = useLanguage();
   const statusLabel = !status
     ? null
     : status.active
-      ? "Active"
+      ? t("Active", "Active")
       : status.status === "pending"
-        ? "Pending"
+        ? t("Pending", "စစ်ဆေးဆဲ")
         : status.status === "expired"
-          ? "Expired / No active pass"
+          ? t("Expired / No active pass", "သက်တမ်းကုန် / Pass မရှိ")
           : status.status === "none"
-            ? "No active pass"
-            : `${status.status} / No active pass`;
+            ? t("No active pass", "Active pass မရှိ")
+            : `${status.status} / ${t("No active pass", "Active pass မရှိ")}`;
   const planLabel = status?.plan
     ? status.plan === "weekly"
-      ? "Weekly pass"
+      ? t("Weekly pass", "Weekly pass")
       : status.plan === "monthly"
-        ? "Monthly pass"
+        ? t("Monthly pass", "Monthly pass")
         : status.plan
     : null;
   const expiryLabel = status?.expiresAt
-    ? `Expires ${new Date(status.expiresAt).toLocaleString([], {
-        dateStyle: "medium",
-        timeStyle: "short",
-        timeZone: "UTC",
-      })} UTC`
-    : "No expiry on record";
+    ? t(
+        `Expires ${new Date(status.expiresAt).toLocaleString([], {
+          dateStyle: "medium",
+          timeStyle: "short",
+          timeZone: "UTC",
+        })} UTC`,
+        `သက်တမ်းကုန်ဆုံးချိန် ${new Date(status.expiresAt).toLocaleString([], {
+          dateStyle: "medium",
+          timeStyle: "short",
+          timeZone: "UTC",
+        })} UTC`,
+      )
+    : t("No expiry on record", "သက်တမ်းကုန်ချိန် မမှတ်တမ်းတင်ရသေးပါ");
 
   return (
     <section
@@ -999,17 +1110,27 @@ function SubscriptionStatusPanel({
       aria-live="polite"
     >
       <div className="scanner-subscription-copy">
-        <strong>Scanner subscription</strong>
+        <strong>{t("Scanner subscription", "Scanner subscription")}</strong>
         <p>
           {status?.active
-            ? "Your pass is approved. The scanner rechecks access on every request."
-            : "An active subscription is required to run a scan."}
+            ? t(
+                "Your pass is approved. The scanner rechecks access on every request.",
+                "သင့် pass အတည်ပြုပြီးပါပြီ။ Scanner သည် request တိုင်းတွင် access ကို ပြန်စစ်သည်။",
+              )
+            : t(
+                "An active subscription is required to run a scan.",
+                "Scan လုပ်ရန် active subscription လိုအပ်သည်။",
+              )}
         </p>
       </div>
       {loading ? (
-        <p className="scanner-subscription-value">Checking current server status…</p>
+        <p className="scanner-subscription-value">
+          {t("Checking current server status…", "Server status စစ်ဆေးနေသည်…")}
+        </p>
       ) : error ? (
-        <p className="scanner-subscription-value">Status unavailable: {error.message}</p>
+        <p className="scanner-subscription-value">
+          {t("Status unavailable:", "Status မရနိုင်ပါ:")} {error.message}
+        </p>
       ) : status ? (
         <div className="scanner-subscription-value">
           <strong>{[statusLabel, planLabel].filter(Boolean).join(" · ")}</strong>
@@ -1017,7 +1138,10 @@ function SubscriptionStatusPanel({
         </div>
       ) : null}
       <small>
-        Verified from the live subscriptions table; this display is not the access control.
+        {t(
+          "Verified from the live subscriptions table; this display is not the access control.",
+          "Live subscriptions table မှ စစ်ဆေးထားသည်။ ဤပြသမှုသည် access control မဟုတ်ပါ။",
+        )}
       </small>
     </section>
   );
@@ -1032,6 +1156,7 @@ function HistoryRow({
   onOutcome: (row: ScannerSignalRow, outcome: SignalOutcome) => Promise<void>;
   onNote: (row: ScannerSignalRow, note: string) => Promise<void>;
 }) {
+  const { t } = useLanguage();
   const [expanded, setExpanded] = useState(false);
   const result = row.analysis as unknown as ScannerAnalysis;
   return (
@@ -1053,7 +1178,11 @@ function HistoryRow({
           {row.verdict}
         </span>
         <span className="scanner-history-meta">
-          <strong>{row.mode === "automated" ? "Automated scan" : "Screenshot levels"}</strong>
+          <strong>
+            {row.mode === "automated"
+              ? t("Automated scan", "အလိုအလျောက် scan")
+              : t("Screenshot levels", "Screenshot level များ")}
+          </strong>
           <small>{dateTime(row.created_at)}</small>
         </span>
         <span className="scanner-history-price numeric">
@@ -1076,7 +1205,7 @@ function HistoryRow({
             </span>
           </div>
           <label className="scanner-note-field">
-            Process note
+            {t("Process note", "Process မှတ်စု")}
             <textarea
               defaultValue={row.mentor_note}
               maxLength={500}
@@ -1086,7 +1215,7 @@ function HistoryRow({
           </label>
           {row.verdict !== "WAIT" && (
             <label className="scanner-outcome-field">
-              Outcome
+              {t("Outcome", "ရလဒ်")}
               <select
                 value={row.outcome}
                 onChange={(event) => void onOutcome(row, event.target.value as SignalOutcome)}
@@ -1101,7 +1230,8 @@ function HistoryRow({
           )}
           {result?.market && (
             <p className="scanner-history-footnote">
-              Candle closed {dateTime(result.market.candleAt)} · OHLCV Approx. / Non-L2
+              {t("Candle closed", "Candle ပိတ်ချိန်")} {dateTime(result.market.candleAt)} · OHLCV
+              Approx. / Non-L2
             </p>
           )}
         </div>

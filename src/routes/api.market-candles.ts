@@ -1,10 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { requireActiveSubscriber } from "@/lib/subscription-admin.server";
-import { fetchGoldCandles } from "@/lib/market-data.server";
-import { fetchSpotQuote } from "@/lib/spot-price.server";
-import { candlesToSpot, computeBasis, type ScannerTimeframe } from "@/lib/scanner-analysis";
+import { getLiveChartSnapshot } from "@/lib/market-data.server";
+import { OandaFeedError } from "@/lib/oanda.server";
+import { isScannerTimeframe, SCANNER_TIMEFRAMES } from "@/lib/scanner-analysis";
 
-const timeframes = new Set<ScannerTimeframe>(["15M", "1H", "4H", "1D"]);
+const noStoreHeaders = {
+  "Cache-Control": "private, no-store",
+  "X-Content-Type-Options": "nosniff",
+};
 
 export const Route = createFileRoute("/api/market-candles")({
   server: {
@@ -13,39 +16,42 @@ export const Route = createFileRoute("/api/market-candles")({
         const access = await requireActiveSubscriber(request);
         if ("response" in access) return access.response;
         const timeframe = new URL(request.url).searchParams.get("timeframe");
-        if (!timeframe || !timeframes.has(timeframe as ScannerTimeframe)) {
+        if (!isScannerTimeframe(timeframe)) {
           return Response.json(
-            { error: "Choose a supported chart timeframe." },
-            { status: 400, headers: { "Cache-Control": "no-store" } },
+            { error: `Choose a supported chart timeframe: ${SCANNER_TIMEFRAMES.join(", ")}.` },
+            { status: 400, headers: noStoreHeaders },
           );
         }
         try {
-          const [candles, quote] = await Promise.all([
-            fetchGoldCandles(timeframe as ScannerTimeframe),
-            fetchSpotQuote(),
-          ]);
-          const spotTime = Date.parse(quote.updatedAt);
-          if (!Number.isFinite(spotTime) || Math.abs(Date.now() - spotTime) > 10 * 60_000) {
-            throw new Error("Spot quote is stale.");
-          }
-          const last = candles.at(-1);
-          if (!last) throw new Error("No completed candles.");
-          const basis = computeBasis(last.close, quote.price);
+          const snapshot = await getLiveChartSnapshot(timeframe);
+          const completed = snapshot.candles.filter(
+            (candle) => !snapshot.formingCandle || candle.time !== snapshot.formingCandle.time,
+          );
           return Response.json(
             {
-              candles: candlesToSpot(candles, basis),
-              basis,
-              label: "Spot (adjusted)",
-              spotPrice: quote.price,
-              spotUpdatedAt: quote.updatedAt,
-              source: "Yahoo Finance GC=F · converted to XAUUSD spot with live futures–spot basis",
+              candles: completed,
+              basis: snapshot.basis ?? 0,
+              label: snapshot.label,
+              spotPrice: snapshot.spotPrice,
+              spotUpdatedAt: snapshot.spotUpdatedAt,
+              source: snapshot.source,
+              provider: snapshot.provider,
+              delayed: snapshot.delayed,
+              stale: snapshot.stale,
+              updatedAt: snapshot.updatedAt,
             },
-            { headers: { "Cache-Control": "private, no-store" } },
+            { headers: noStoreHeaders },
           );
-        } catch {
+        } catch (error) {
+          if (error instanceof OandaFeedError) {
+            return Response.json(
+              { error: error.message, code: error.code },
+              { status: 503, headers: noStoreHeaders },
+            );
+          }
           return Response.json(
             { error: "Spot-adjusted gold candles are temporarily unavailable." },
-            { status: 503, headers: { "Cache-Control": "no-store" } },
+            { status: 503, headers: noStoreHeaders },
           );
         }
       },

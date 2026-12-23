@@ -3,6 +3,7 @@ import { ArrowRight, Activity, Target, TrendingUp } from "lucide-react";
 import { VaultShell, PageHeading, TradeList } from "@/components/vault";
 import { ActiveSessionWidget, DailyRiskWidget, FearGreedWidget } from "@/components/live-widgets";
 import { useTrades } from "@/lib/trades";
+import { useLanguage } from "@/lib/i18n";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -22,6 +23,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
+  const { t } = useLanguage();
   const trades = useTrades();
   const netProfit = trades.reduce((sum, trade) => sum + trade.pnlUsd, 0);
   const wins = trades.filter((trade) => trade.outcome === "Win").length;
@@ -48,16 +50,22 @@ function Index() {
   return (
     <VaultShell>
       <PageHeading
-        eyebrow="TRADING OVERVIEW"
-        title="Dashboard"
-        description="Your performance, at a glance."
+        eyebrow={t("TRADING OVERVIEW", "TRADE ခြုံငုံသုံးသပ်ချက်")}
+        title={t("Dashboard", "ဒက်ရှ်ဘုတ်")}
+        description={t("Your performance, at a glance.", "သင့်စွမ်းဆောင်ရည်ကို တစ်ချက်ကြည့်ပါ။")}
       />
-      <section className="portfolio-summary" aria-label="Journal performance">
+      <section
+        className="portfolio-summary"
+        aria-label={t("Journal performance", "ဂျာနယ် စွမ်းဆောင်ရည်")}
+      >
         <div className="portfolio-lead">
           <span className="stat-top">REALIZED P&amp;L</span>
           <strong className="portfolio-profit">{formatUsd(netProfit)}</strong>
           <span className="portfolio-balance">
-            {trades.length} logged trade{trades.length === 1 ? "" : "s"} · browser journal
+            {t(
+              `${trades.length} logged trade${trades.length === 1 ? "" : "s"} · browser journal`,
+              `Trade ${trades.length} ခု မှတ်တမ်းတင် · browser ဂျာနယ်`,
+            )}
           </span>
         </div>
         <div className="portfolio-metrics">
@@ -69,14 +77,17 @@ function Index() {
           />
           <Stat label="AVG. R:R" value={averageRr} icon={<TrendingUp size={16} />} />
           <Stat
-            label="PLAN-RATED SETUPS"
+            label={t("PLAN-RATED SETUPS", "PLAN အတိုင်း SETUP များ")}
             value={planRate}
             {...(trades.length ? { suffix: "%" } : {})}
             icon={<Activity size={16} />}
           />
         </div>
       </section>
-      <section className="market-pulse-grid" aria-label="Live market conditions">
+      <section
+        className="market-pulse-grid"
+        aria-label={t("Live market conditions", "လက်ရှိ ဈေးကွက်အခြေအနေ")}
+      >
         <FearGreedWidget />
         <ActiveSessionWidget />
         <DailyRiskWidget />
@@ -84,11 +95,13 @@ function Index() {
       <section className="glass recent-card terminal-recent">
         <div className="row">
           <div>
-            <h2>Recent trades</h2>
-            <p className="caption">Latest entries from your journal</p>
+            <h2>{t("Recent trades", "နောက်ဆုံး Trade များ")}</h2>
+            <p className="caption">
+              {t("Latest entries from your journal", "သင့်ဂျာနယ်မှ နောက်ဆုံးမှတ်တမ်းများ")}
+            </p>
           </div>
           <Link to="/journal" className="text-link">
-            View journal <ArrowRight size={14} />
+            {t("View journal", "ဂျာနယ် ကြည့်ရန်")} <ArrowRight size={14} />
           </Link>
         </div>
         <TradeList limit={3} />

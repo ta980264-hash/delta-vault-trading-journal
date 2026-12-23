@@ -5,11 +5,15 @@ import {
   buildScannerInsights,
   candlesToSpot,
   computeBasis,
+  SCANNER_TIMEFRAMES,
   type ScannerScanResponse,
+  type ScannerTimeframe,
+  type SpotMeta,
 } from "@/lib/scanner-analysis";
 import { getMarketSession } from "@/lib/market-session";
 import { fetchGoldCandles } from "@/lib/market-data.server";
 import { fetchSpotQuote } from "@/lib/spot-price.server";
+import { OandaFeedError } from "@/lib/oanda.server";
 import { getScannerSubscriptionAccess } from "@/lib/subscription-admin.server";
 import { getNewsPayload } from "@/routes/api.news";
 
@@ -24,7 +28,7 @@ const bodySchema = z
   .object({
     mode: z.enum(["automated", "screenshot"]),
     plan: planSchema.optional(),
-    timeframe: z.enum(["15M", "1H", "4H", "1D"]).optional(),
+    timeframe: z.enum(SCANNER_TIMEFRAMES as [ScannerTimeframe, ...ScannerTimeframe[]]).optional(),
     cvdBias: z.enum(["bullish", "bearish", "neutral"]).optional(),
     session: z
       .enum([
@@ -176,7 +180,7 @@ export const Route = createFileRoute("/api/scanner/analyze")({
 
         const signal = AbortSignal.any([request.signal, deadline]);
         try {
-          const timeframe = parsed.mode === "screenshot" ? parsed.timeframe! : "15M";
+          const timeframe: ScannerTimeframe = parsed.timeframe ?? "15M";
           const [candleResult, newsResult, spotResult] = await Promise.allSettled([
             fetchGoldCandles(timeframe, signal),
             getNewsPayload(signal),
@@ -184,7 +188,11 @@ export const Route = createFileRoute("/api/scanner/analyze")({
           ]);
           if (deadline.aborted) throw new Error("Scan request timeout after 12 seconds.");
           if (candleResult.status === "rejected") {
-            const message = candleResult.reason instanceof Error ? candleResult.reason.message : "";
+            const error = candleResult.reason;
+            const message = error instanceof Error ? error.message : "";
+            if (error instanceof OandaFeedError || message.includes("OANDA")) {
+              throw new Error(message || "OANDA feed unavailable");
+            }
             const reason = message.includes("OHLCV feed timeout")
               ? "OHLCV feed timeout"
               : "OHLCV feed unavailable";
@@ -196,27 +204,51 @@ export const Route = createFileRoute("/api/scanner/analyze")({
               message.includes("timeout") ? "News gate timeout" : "News gate unavailable",
             );
           }
-          if (spotResult.status === "rejected") {
-            const message = spotResult.reason instanceof Error ? spotResult.reason.message : "";
-            throw new Error(
-              message.includes("timeout") ? "Spot quote timeout" : "Spot quote unavailable",
-            );
-          }
           const news = newsResult.value;
           if (news.stale) throw new Error("News gate stale");
-          const spotQuote = spotResult.value;
-          const spotAt = Date.parse(spotQuote.updatedAt);
-          if (!Number.isFinite(spotAt) || Math.abs(Date.now() - spotAt) > 10 * 60_000) {
-            throw new Error("Spot quote stale for basis adjustment");
-          }
-
           const now = new Date();
-          const futuresCandles = candleResult.value;
-          const futuresClose = futuresCandles.at(-1)!.close;
-          const basis = computeBasis(futuresClose, spotQuote.price);
-          const spotCandles = candlesToSpot(futuresCandles, basis);
-          // Screenshot levels are typed from the trader's spot chart: lift them into futures
-          // space for the deterministic engine, which shifts every displayed output back by basis.
+          const candleFeed = candleResult.value;
+
+          const engineCandles = candleFeed.candles;
+          let spotCandles = candleFeed.candles;
+          let basis = 0;
+          let spotMeta: SpotMeta;
+          if (candleFeed.provider === "yahoo") {
+            if (spotResult.status === "rejected") {
+              const message = spotResult.reason instanceof Error ? spotResult.reason.message : "";
+              throw new Error(
+                message.includes("timeout") ? "Spot quote timeout" : "Spot quote unavailable",
+              );
+            }
+            const spotQuote = spotResult.value;
+            const spotAt = Date.parse(spotQuote.updatedAt);
+            if (!Number.isFinite(spotAt) || Math.abs(Date.now() - spotAt) > 10 * 60_000) {
+              throw new Error("Spot quote stale for basis adjustment");
+            }
+            const futuresClose = engineCandles.at(-1)!.close;
+            basis = computeBasis(futuresClose, spotQuote.price);
+            spotCandles = candlesToSpot(engineCandles, basis);
+            spotMeta = {
+              adjusted: true,
+              label: "Spot (adjusted)",
+              basis,
+              futuresClose: Number(futuresClose.toFixed(2)),
+              spotPrice: spotQuote.price,
+              spotUpdatedAt: spotQuote.updatedAt,
+            };
+          } else {
+            const last = engineCandles.at(-1)!;
+            spotMeta = {
+              adjusted: false,
+              label: "Spot (live)",
+              basis: 0,
+              futuresClose: Number(last.close.toFixed(2)),
+              spotPrice: Number(last.close.toFixed(2)),
+              spotUpdatedAt: new Date(last.time * 1000).toISOString(),
+            };
+          }
+          // Screenshot levels are typed from the trader's spot chart: lift them into the engine's
+          // futures space (basis is 0 for the live OANDA spot feed).
           const enginePlan =
             parsed.mode === "screenshot" && parsed.plan
               ? {
@@ -229,7 +261,7 @@ export const Route = createFileRoute("/api/scanner/analyze")({
           const active = getMarketSession(now);
           const sessionMatches = !parsed.session || parsed.session === active.name;
           const analysis = analyzeCzt({
-            candles: futuresCandles,
+            candles: engineCandles,
             events: news.items,
             newsFetchedAt: news.fetchedAt,
             now,
@@ -237,6 +269,11 @@ export const Route = createFileRoute("/api/scanner/analyze")({
             activeSession: active.name,
             timeframe,
             basisOffset: basis,
+            marketSource:
+              candleFeed.provider === "oanda"
+                ? candleFeed.source
+                : "Yahoo Finance GC=F · converted to XAUUSD spot with the live futures–spot basis (delayed upstream feed)",
+            ...(candleFeed.provider === "oanda" ? { delayed: candleFeed.delayed } : {}),
             ...(enginePlan ? { plan: enginePlan } : {}),
             ...(parsed.mode === "screenshot" && parsed.cvdBias ? { cvdBias: parsed.cvdBias } : {}),
             ...(parsed.mode === "screenshot" && parsed.session
@@ -249,14 +286,7 @@ export const Route = createFileRoute("/api/scanner/analyze")({
             ...insights,
             mode: parsed.mode,
             attemptId,
-            spot: {
-              adjusted: true,
-              label: "Spot (adjusted)",
-              basis,
-              futuresClose: Number(futuresClose.toFixed(2)),
-              spotPrice: spotQuote.price,
-              spotUpdatedAt: spotQuote.updatedAt,
-            },
+            spot: spotMeta,
             candles: spotCandles.slice(-64),
           };
           const outcome = analysis.verdict === "WAIT" ? "blocked" : "completed";

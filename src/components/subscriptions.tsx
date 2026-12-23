@@ -4,6 +4,7 @@ import { ArrowRight, Check, Copy, ShieldCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { getSupabaseClient, type SubscriptionRow } from "@/lib/supabase";
+import { useLanguage } from "@/lib/i18n";
 
 const ADMIN_EMAIL = "acagaming75@gmail.com";
 const sessionKey = ["vault-session"] as const;
@@ -96,6 +97,7 @@ export function useVaultAccount() {
 }
 
 export function AccountPanel({ compact = false }: { compact?: boolean }) {
+  const { t } = useLanguage();
   const { client, user, loading } = useVaultAccount();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
@@ -108,7 +110,12 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
     setNotice("");
     setError("");
     if (!client) {
-      setError("Account service is temporarily unavailable. Please try again later.");
+      setError(
+        t(
+          "Account service is temporarily unavailable. Please try again later.",
+          "အကောင့်ဝန်ဆောင်မှုကို ယာယီ မရနိုင်ပါ။ နောက်မှ ထပ်စမ်းပါ။",
+        ),
+      );
       return;
     }
     const data = new FormData(event.currentTarget);
@@ -118,11 +125,21 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
     const password = String(data.get("password") ?? "");
     const confirmPassword = String(data.get("confirmPassword") ?? "");
     if (mode === "signup" && password.length < 8) {
-      setError("Password must be at least 8 characters long.");
+      setError(
+        t(
+          "Password must be at least 8 characters long.",
+          "စကားဝှက်သည် အနည်းဆုံး စာလုံး 8 လုံး ရှိရမည်။",
+        ),
+      );
       return;
     }
     if (mode === "signup" && password !== confirmPassword) {
-      setError("Passwords do not match. Please enter the same password in both fields.");
+      setError(
+        t(
+          "Passwords do not match. Please enter the same password in both fields.",
+          "စကားဝှက်များ မကိုက်ညီပါ။ အကွက်နှစ်ခုစလုံးတွင် တူညီသော စကားဝှက် ထည့်ပါ။",
+        ),
+      );
       return;
     }
     setEmail(nextEmail);
@@ -136,14 +153,28 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
         if (signUpError) {
           setError(
             signUpError.code === "weak_password"
-              ? "Choose a stronger password and try again."
-              : "We could not create this account. Check your details and try again.",
+              ? t(
+                  "Choose a stronger password and try again.",
+                  "ပိုအားကောင်းသော စကားဝှက် ရွေးပြီး ထပ်စမ်းပါ။",
+                )
+              : t(
+                  "We could not create this account. Check your details and try again.",
+                  "ဤအကောင့်ကို ဖန်တီး၍ မရပါ။ အချက်အလက်များကို စစ်ပြီး ထပ်စမ်းပါ။",
+                ),
           );
         } else if (signUpData.session) {
-          setNotice("Account created. You are now signed in.");
+          setNotice(
+            t(
+              "Account created. You are now signed in.",
+              "အကောင့် ဖန်တီးပြီးပါပြီ။ ယခု sign in ဝင်ထားသည်။",
+            ),
+          );
         } else {
           setNotice(
-            "Account created, but Supabase email confirmation prevented sign-in. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
+            t(
+              "Account created, but Supabase email confirmation prevented sign-in. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
+              "အကောင့် ဖန်တီးပြီးပါပြီ၊ သို့သော် Supabase email confirmation ကြောင့် sign in မဝင်နိုင်ပါ။ Admin ကို Supabase Auth settings တွင် Confirm email ပိတ်ရန် သို့မဟုတ် Supabase dashboard တွင် အီးမေးလ်ကို အတည်ပြုရန် တောင်းဆိုပါ။",
+            ),
           );
         }
         return;
@@ -158,15 +189,28 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
         signInError.message.toLowerCase().includes("email not confirmed")
       ) {
         setError(
-          "This email is not confirmed. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
+          t(
+            "This email is not confirmed. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
+            "ဤအီးမေးလ်ကို အတည်မပြုရသေးပါ။ Admin ကို Supabase Auth settings တွင် Confirm email ပိတ်ရန် သို့မဟုတ် Supabase dashboard တွင် အီးမေးလ်ကို အတည်ပြုရန် တောင်းဆိုပါ။",
+          ),
         );
       } else if (signInError.status === 429) {
-        setError("Too many attempts. Wait a moment, then try again.");
+        setError(
+          t(
+            "Too many attempts. Wait a moment, then try again.",
+            "ကြိုးစားမှု များလွန်းနေသည်။ ခဏစောင့်ပြီး ထပ်စမ်းပါ။",
+          ),
+        );
       } else {
-        setError("Invalid email or password.");
+        setError(t("Invalid email or password.", "အီးမေးလ် သို့မဟုတ် စကားဝှက် မှားနေသည်။"));
       }
     } catch {
-      setError("We could not complete that request. Check your details and try again shortly.");
+      setError(
+        t(
+          "We could not complete that request. Check your details and try again shortly.",
+          "ထိုတောင်းဆိုမှုကို မပြီးမြောက်နိုင်ပါ။ အချက်အလက်များကို စစ်ပြီး ခဏအကြာ ထပ်စမ်းပါ။",
+        ),
+      );
     } finally {
       setBusy(false);
     }
@@ -175,13 +219,16 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
   async function signOut() {
     if (!client) return;
     const { error: signOutError } = await client.auth.signOut();
-    if (signOutError) setError("We could not sign you out. Please try again.");
+    if (signOutError)
+      setError(
+        t("We could not sign you out. Please try again.", "Sign out မလုပ်နိုင်ပါ။ ထပ်စမ်းပါ။"),
+      );
   }
 
   if (loading)
     return (
       <div className="account-panel" role="status">
-        Checking account…
+        {t("Checking account…", "အကောင့်ကို စစ်ဆေးနေသည်…")}
       </div>
     );
   if (user) {
@@ -191,12 +238,19 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
           <ShieldCheck size={18} />
         </span>
         <div className="account-panel-copy">
-          <span className="eyebrow">ACCOUNT SESSION ACTIVE</span>
+          <span className="eyebrow">
+            {t("ACCOUNT SESSION ACTIVE", "အကောင့် SESSION ဝင်ထားသည်")}
+          </span>
           <h2>{user.email}</h2>
-          <p>Signed in securely with your email and password.</p>
+          <p>
+            {t(
+              "Signed in securely with your email and password.",
+              "အီးမေးလ်နှင့် စကားဝှက်ဖြင့် လုံခြုံစွာ sign in ဝင်ထားသည်။",
+            )}
+          </p>
         </div>
         <button type="button" className="secondary-button" onClick={signOut}>
-          Sign out
+          {t("Sign out", "Sign out")}
         </button>
         {error && (
           <p className="account-message error" role="alert">
@@ -213,16 +267,28 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
         <ShieldCheck size={18} />
       </span>
       <div className="account-panel-copy">
-        <span className="eyebrow">SECURE ACCOUNT ACCESS</span>
-        <h2>{mode === "signup" ? "Create your account" : "Sign in to DELTA VAULT"}</h2>
+        <span className="eyebrow">
+          {t("SECURE ACCOUNT ACCESS", "လုံခြုံသော အကောင့်ဝင်ရောက်မှု")}
+        </span>
+        <h2>
+          {mode === "signup"
+            ? t("Create your account", "သင့်အကောင့် ဖန်တီးပါ")
+            : t("Sign in to DELTA VAULT", "DELTA VAULT သို့ Sign in လုပ်ပါ")}
+        </h2>
         <p>
           {mode === "signup"
-            ? "Create an account with your email and password."
-            : "Sign in with your DELTA VAULT email and password."}
+            ? t(
+                "Create an account with your email and password.",
+                "သင့်အီးမေးလ်နှင့် စကားဝှက်ဖြင့် အကောင့် ဖန်တီးပါ။",
+              )
+            : t(
+                "Sign in with your DELTA VAULT email and password.",
+                "သင့် DELTA VAULT အီးမေးလ်နှင့် စကားဝှက်ဖြင့် Sign in လုပ်ပါ။",
+              )}
         </p>
       </div>
       <form className="account-form" onSubmit={submitCredentials}>
-        <label htmlFor="account-email">Email address</label>
+        <label htmlFor="account-email">{t("Email address", "အီးမေးလ်လိပ်စာ")}</label>
         <input
           id="account-email"
           name="email"
@@ -232,7 +298,7 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
           value={email}
           onChange={(event) => setEmail(event.target.value)}
         />
-        <label htmlFor="account-password">Password</label>
+        <label htmlFor="account-password">{t("Password", "စကားဝှက်")}</label>
         <input
           id="account-password"
           name="password"
@@ -243,7 +309,9 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
         />
         {mode === "signup" && (
           <>
-            <label htmlFor="account-confirm-password">Confirm password</label>
+            <label htmlFor="account-confirm-password">
+              {t("Confirm password", "စကားဝှက် ထပ်မံထည့်ပါ")}
+            </label>
             <input
               id="account-confirm-password"
               name="confirmPassword"
@@ -255,7 +323,11 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
           </>
         )}
         <button className="primary-button" type="submit" disabled={busy}>
-          {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Sign in"}
+          {busy
+            ? t("Please wait…", "ခဏစောင့်ပါ…")
+            : mode === "signup"
+              ? t("Create account", "အကောင့်ဖန်တီးရန်")
+              : t("Sign in", "Sign in")}
         </button>
         <button
           className="text-button"
@@ -266,7 +338,9 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
             setNotice("");
           }}
         >
-          {mode === "signup" ? "Already have an account? Sign in" : "New here? Create an account"}
+          {mode === "signup"
+            ? t("Already have an account? Sign in", "အကောင့်ရှိပြီးလား? Sign in လုပ်ပါ")
+            : t("New here? Create an account", "အသစ်လား? အကောင့်ဖန်တီးပါ")}
         </button>
       </form>
       {notice && (
@@ -290,21 +364,32 @@ function SubscriptionStatus({
   row: SubscriptionRow | null;
   active: SubscriptionRow | null;
 }) {
+  const { t } = useLanguage();
   const planLabel = (plan: SubscriptionRow["plan"]) =>
     plan === "weekly" ? "Weekly $4.99" : "Monthly $14.99";
   if (active) {
     return (
       <span className="subscription-status active">
-        {planLabel(active.plan)} · Active · expires {active.expires_at!.slice(0, 10)} ·{" "}
-        {Math.ceil((Date.parse(active.expires_at!) - Date.now()) / 86_400_000)} days left
+        {planLabel(active.plan)} · {t("Active", "အသုံးပြုနိုင်သည်")} ·{" "}
+        {t("expires", "သက်တမ်းကုန်ဆုံးချိန်")} {active.expires_at!.slice(0, 10)} ·{" "}
+        {Math.ceil((Date.parse(active.expires_at!) - Date.now()) / 86_400_000)}{" "}
+        {t("days left", "ရက် ကျန်ရှိ")}
       </span>
     );
   }
   if (row?.status === "pending")
-    return <span className="subscription-status pending">Pending · {planLabel(row.plan)}</span>;
+    return (
+      <span className="subscription-status pending">
+        {t("Pending", "စောင့်ဆိုင်းနေသည်")} · {planLabel(row.plan)}
+      </span>
+    );
   if (row?.status === "active" || row?.status === "expired")
-    return <span className="subscription-status expired">Free · Previous pass expired</span>;
-  return <span className="subscription-status">Free</span>;
+    return (
+      <span className="subscription-status expired">
+        {t("Free · Previous pass expired", "Free · ယခင်အစီအစဉ် သက်တမ်းကုန်ဆုံးပြီး")}
+      </span>
+    );
+  return <span className="subscription-status">{t("Free", "Free")}</span>;
 }
 
 function PlanCard({
@@ -320,6 +405,7 @@ function PlanCard({
   selected: boolean;
   hasPending?: boolean;
 }) {
+  const { t } = useLanguage();
   const { client, user } = useVaultAccount();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -333,9 +419,15 @@ function PlanCard({
   async function requestPlan() {
     setError("");
     setMessage("");
-    if (!client || !user) return setError("Sign in before requesting a pass.");
+    if (!client || !user)
+      return setError(t("Sign in before requesting a pass.", "Pass တောင်းဆိုမီ Sign in လုပ်ပါ။"));
     if (!/^\w{5,32}$/.test(adminTelegramHandle))
-      return setError("Telegram requests are temporarily unavailable.");
+      return setError(
+        t(
+          "Telegram requests are temporarily unavailable.",
+          "Telegram တောင်းဆိုမှုကို ယာယီ မရနိုင်ပါ။",
+        ),
+      );
     const popup = window.open("about:blank", "_blank");
     if (popup) popup.opener = null;
     setBusy(true);
@@ -348,13 +440,23 @@ function PlanCard({
     if (pendingError) {
       popup?.close();
       setBusy(false);
-      setError("We could not check your current requests. Please try again later.");
+      setError(
+        t(
+          "We could not check your current requests. Please try again later.",
+          "လက်ရှိတောင်းဆိုမှုများကို စစ်ဆေး၍ မရပါ။ နောက်မှ ထပ်စမ်းပါ။",
+        ),
+      );
       return;
     }
     if (pendingRows?.length) {
       popup?.close();
       setBusy(false);
-      setError("You already have a request pending review.");
+      setError(
+        t(
+          "You already have a request pending review.",
+          "သုံးသပ်ရန် စောင့်ဆိုင်းနေသော တောင်းဆိုမှု ရှိပြီးဖြစ်သည်။",
+        ),
+      );
       await queryClient.invalidateQueries({ queryKey: ["vault-subscription", user.id] });
       return;
     }
@@ -368,18 +470,29 @@ function PlanCard({
     setBusy(false);
     if (insertError) {
       popup?.close();
-      setError("We could not save your request. Sign in again or try later.");
+      setError(
+        t(
+          "We could not save your request. Sign in again or try later.",
+          "တောင်းဆိုမှုကို သိမ်း၍ မရပါ။ ထပ်မံ sign in လုပ်ပါ သို့မဟုတ် နောက်မှ ထပ်စမ်းပါ။",
+        ),
+      );
       return;
     }
     await queryClient.invalidateQueries({ queryKey: ["vault-subscription", user.id] });
     if (popup) popup.location.replace(telegramUrl);
-    setMessage("Request saved. Complete your payment details with the admin on Telegram.");
+    setMessage(
+      t(
+        "Request saved. Complete your payment details with the admin on Telegram.",
+        "တောင်းဆိုမှု သိမ်းပြီးပါပြီ။ Telegram တွင် admin နှင့် ငွေပေးချေမှု အချက်အလက် ပြီးမြောက်အောင် ဆက်လုပ်ပါ။",
+      ),
+    );
   }
 
   async function copyRequest() {
     setError("");
     setMessage("");
-    if (!client || !user) return setError("Sign in before requesting a pass.");
+    if (!client || !user)
+      return setError(t("Sign in before requesting a pass.", "Pass တောင်းဆိုမီ Sign in လုပ်ပါ။"));
     setBusy(true);
     const { data: pendingRows, error: pendingError } = await client
       .from("subscriptions")
@@ -389,11 +502,21 @@ function PlanCard({
       .limit(1);
     if (pendingError) {
       setBusy(false);
-      return setError("We could not check your current requests. Please try again later.");
+      return setError(
+        t(
+          "We could not check your current requests. Please try again later.",
+          "လက်ရှိတောင်းဆိုမှုများကို စစ်ဆေး၍ မရပါ။ နောက်မှ ထပ်စမ်းပါ။",
+        ),
+      );
     }
     if (pendingRows?.length) {
       setBusy(false);
-      return setError("You already have a request pending review.");
+      return setError(
+        t(
+          "You already have a request pending review.",
+          "သုံးသပ်ရန် စောင့်ဆိုင်းနေသော တောင်းဆိုမှု ရှိပြီးဖြစ်သည်။",
+        ),
+      );
     }
     {
       const { error: insertError } = await client.from("subscriptions").insert({
@@ -405,7 +528,12 @@ function PlanCard({
       });
       if (insertError) {
         setBusy(false);
-        return setError("We could not save your request. Sign in again or try later.");
+        return setError(
+          t(
+            "We could not save your request. Sign in again or try later.",
+            "တောင်းဆိုမှုကို သိမ်း၍ မရပါ။ ထပ်မံ sign in လုပ်ပါ သို့မဟုတ် နောက်မှ ထပ်စမ်းပါ။",
+          ),
+        );
       }
     }
     await queryClient.invalidateQueries({ queryKey: ["vault-subscription", user.id] });
@@ -414,46 +542,72 @@ function PlanCard({
       await navigator.clipboard.writeText(request);
       setMessage(
         pendingRows?.length
-          ? "Your existing request was copied. Paste it into the admin Telegram chat."
-          : "Request saved and copied. Paste it into the admin Telegram chat.",
+          ? t(
+              "Your existing request was copied. Paste it into the admin Telegram chat.",
+              "သင့်ရှိပြီးသား တောင်းဆိုမှုကို copy လုပ်ပြီးပါပြီ။ Admin Telegram chat တွင် paste လုပ်ပါ။",
+            )
+          : t(
+              "Request saved and copied. Paste it into the admin Telegram chat.",
+              "တောင်းဆိုမှုကို သိမ်းပြီး copy လုပ်ပြီးပါပြီ။ Admin Telegram chat တွင် paste လုပ်ပါ။",
+            ),
       );
     } catch {
-      setError("Request saved. Clipboard access is unavailable; copy the request text below.");
+      setError(
+        t(
+          "Request saved. Clipboard access is unavailable; copy the request text below.",
+          "တောင်းဆိုမှု သိမ်းပြီးပါပြီ။ Clipboard ကို မသုံးနိုင်ပါ၊ အောက်ရှိ တောင်းဆိုချက်စာသားကို copy လုပ်ပါ။",
+        ),
+      );
     }
   }
 
   return (
     <article className={`plan-card ${selected ? "plan-card-selected" : ""}`}>
       <div className="plan-card-top">
-        <span className="eyebrow">{plan === "weekly" ? "SHORT PASS" : "BEST VALUE"}</span>
-        {selected && <span className="subscription-status pending">Pending Approval</span>}
+        <span className="eyebrow">
+          {plan === "weekly"
+            ? t("SHORT PASS", "ကာလတို PASS")
+            : t("BEST VALUE", "တန်ဖိုးအမြင့်ဆုံး")}
+        </span>
+        {selected && (
+          <span className="subscription-status pending">
+            {t("Pending Approval", "အတည်ပြုချက် စောင့်ဆိုင်းနေသည်")}
+          </span>
+        )}
       </div>
       <h3>{plan === "weekly" ? "Weekly Pass" : "Monthly Pro"}</h3>
       <p className="plan-duration">{duration}</p>
       <p className="plan-price">
         <strong>${(price / 100).toFixed(2)}</strong>
-        <span> / {plan === "weekly" ? "week" : "month"}</span>
+        <span> / {plan === "weekly" ? t("week", "ပတ်") : t("month", "လ")}</span>
       </p>
       <ul>
         <li>
-          <Check size={15} /> Scanner access
+          <Check size={15} /> {t("Scanner access", "Scanner အသုံးပြုခွင့်")}
         </li>
         <li>
-          <Check size={15} /> Market news
+          <Check size={15} /> {t("Market news", "ဈေးကွက်သတင်း")}
         </li>
         <li>
-          <Check size={15} /> 7-day mentor psychology review
+          <Check size={15} />{" "}
+          {t("7-day mentor psychology review", "7 ရက် Mentor Psychology Review")}
         </li>
       </ul>
       {user && !hasPending && (
         <label className="plan-request-note">
-          Payment reference or note (optional)
+          {t(
+            "Payment reference or note (optional)",
+            "ငွေပေးချေမှု ရည်ညွှန်း သို့မဟုတ် မှတ်ချက် (မဖြစ်မနေ မဟုတ်)",
+          )}
           <textarea
             value={requestNote}
             onChange={(event) => setRequestNote(event.target.value.slice(0, 500))}
             maxLength={500}
             rows={3}
-            placeholder="Add a payment reference for the admin"
+            placeholder={t(
+              "Add a payment reference for the admin",
+              "Admin အတွက် ငွေပေးချေမှု ရည်ညွှန်း ထည့်ပါ",
+            )}
             disabled={busy}
           />
         </label>
@@ -465,22 +619,26 @@ function PlanCard({
           onClick={requestPlan}
           disabled={busy || hasPending}
         >
-          {busy ? "Saving request…" : hasPending ? "Request pending" : "Request access"}
+          {busy
+            ? t("Saving request…", "တောင်းဆိုမှု သိမ်းနေသည်…")
+            : hasPending
+              ? t("Request pending", "တောင်းဆိုမှု စောင့်ဆိုင်းနေသည်")
+              : t("Request access", "အသုံးပြုခွင့် တောင်းဆိုရန်")}
           <ArrowRight size={15} />
         </button>
       ) : (
         <Link to="/account" className="secondary-button">
-          Sign in to request <ArrowRight size={15} />
+          {t("Sign in to request", "တောင်းဆိုရန် Sign in လုပ်ပါ")} <ArrowRight size={15} />
         </Link>
       )}
       {user && !hasPending && (
         <button type="button" className="text-button" onClick={copyRequest}>
-          <Copy size={14} /> Copy Payment Request
+          <Copy size={14} /> {t("Copy Payment Request", "ငွေပေးချေမှု တောင်းဆိုချက် Copy လုပ်ရန်")}
         </button>
       )}
       {user && !hasPending && (
         <a className="telegram-fallback" href={telegramUrl} target="_blank" rel="noreferrer">
-          Open Telegram directly
+          {t("Open Telegram directly", "Telegram ကို တိုက်ရိုက်ဖွင့်ရန်")}
         </a>
       )}
       {message && (
@@ -494,7 +652,7 @@ function PlanCard({
         </p>
       )}
       <details className="request-details">
-        <summary>Copy request text</summary>
+        <summary>{t("Copy request text", "တောင်းဆိုချက် စာသား Copy လုပ်ရန်")}</summary>
         <pre>{request}</pre>
       </details>
     </article>
@@ -508,6 +666,7 @@ export function Paywall({
   compact?: boolean;
   children?: ReactNode;
 }) {
+  const { t } = useLanguage();
   const {
     user,
     loading,
@@ -519,7 +678,7 @@ export function Paywall({
   if (loading) {
     return compact ? null : (
       <div className="account-panel" role="status">
-        Checking account…
+        {t("Checking account…", "အကောင့်ကို စစ်ဆေးနေသည်…")}
       </div>
     );
   }
@@ -529,15 +688,27 @@ export function Paywall({
         {!compact && <AccountPanel compact />}
         <div className="paywall-heading">
           <span className="eyebrow">DELTA VAULT PRO</span>
-          <h2>Unlock your trading edge</h2>
+          <h2>{t("Unlock your trading edge", "သင့် Trade Edge ကို ဖွင့်လှစ်ပါ")}</h2>
           <p>
-            Sign in to request a pass. An admin will manually review your payment before access is
-            activated.
+            {t(
+              "Sign in to request a pass. An admin will manually review your payment before access is activated.",
+              "Pass တောင်းဆိုရန် Sign in လုပ်ပါ။ အသုံးပြုခွင့်မပေးမီ admin က ငွေပေးချေမှုကို ကိုယ်တိုင် စစ်ဆေးမည်ဖြစ်သည်။",
+            )}
           </p>
         </div>
         <div className="plans-grid">
-          <PlanCard plan="weekly" price={499} duration="7 days of access" selected={false} />
-          <PlanCard plan="monthly" price={1499} duration="30 days of access" selected={false} />
+          <PlanCard
+            plan="weekly"
+            price={499}
+            duration={t("7 days of access", "အသုံးပြုခွင့် 7 ရက်")}
+            selected={false}
+          />
+          <PlanCard
+            plan="monthly"
+            price={1499}
+            duration={t("30 days of access", "အသုံးပြုခွင့် 30 ရက်")}
+            selected={false}
+          />
         </div>
       </section>
     );
@@ -545,13 +716,16 @@ export function Paywall({
   if (subscriptionLoading)
     return (
       <div className="account-panel" role="status">
-        Checking your pass…
+        {t("Checking your pass…", "သင့် pass ကို စစ်ဆေးနေသည်…")}
       </div>
     );
   if (subscriptionError)
     return (
       <div className="account-panel" role="alert">
-        Subscription status is temporarily unavailable. Refresh to try again.
+        {t(
+          "Subscription status is temporarily unavailable. Refresh to try again.",
+          "Subscription အခြေအနေကို ယာယီ မရနိုင်ပါ။ Refresh လုပ်ပြီး ထပ်စမ်းပါ။",
+        )}
       </div>
     );
   if (activeSubscription) return <>{children}</>;
@@ -559,9 +733,12 @@ export function Paywall({
     <section className="paywall-wrap">
       <div className="paywall-heading">
         <span className="eyebrow">DELTA VAULT PRO</span>
-        <h2>Unlock your trading edge</h2>
+        <h2>{t("Unlock your trading edge", "သင့် Trade Edge ကို ဖွင့်လှစ်ပါ")}</h2>
         <p>
-          Request a pass and an admin will manually review your payment before access is activated.
+          {t(
+            "Request a pass and an admin will manually review your payment before access is activated.",
+            "Pass တောင်းဆိုပြီး အသုံးပြုခွင့်မပေးမီ admin က ငွေပေးချေမှုကို ကိုယ်တိုင် စစ်ဆေးမည်ဖြစ်သည်။",
+          )}
         </p>
         <SubscriptionStatus row={latestSubscription} active={null} />
       </div>
@@ -569,7 +746,7 @@ export function Paywall({
         <PlanCard
           plan="weekly"
           price={499}
-          duration="7 days of access"
+          duration={t("7 days of access", "အသုံးပြုခွင့် 7 ရက်")}
           selected={
             latestSubscription?.status === "pending" && latestSubscription.plan === "weekly"
           }
@@ -578,7 +755,7 @@ export function Paywall({
         <PlanCard
           plan="monthly"
           price={1499}
-          duration="30 days of access"
+          duration={t("30 days of access", "အသုံးပြုခွင့် 30 ရက်")}
           selected={
             latestSubscription?.status === "pending" && latestSubscription.plan === "monthly"
           }
@@ -594,26 +771,33 @@ export function FeatureGate({ children }: { children: ReactNode }) {
 }
 
 export function AccountStatusCard() {
+  const { t } = useLanguage();
   const { user, activeSubscription, latestSubscription, subscriptionLoading } = useVaultAccount();
   if (!user || subscriptionLoading) return null;
   return (
     <div className="account-status-card">
       <span>Profile · {user.email}</span>
-      <span className="caption">Email verified · Signed-in session active</span>
+      <span className="caption">
+        {t(
+          "Email verified · Signed-in session active",
+          "အီးမေးလ် အတည်ပြုပြီး · Sign-in session ဝင်ထားသည်",
+        )}
+      </span>
       <SubscriptionStatus row={latestSubscription} active={activeSubscription} />
       <Link to="/account" className="text-link">
-        Manage account <ArrowRight size={14} />
+        {t("Manage account", "အကောင့် စီမံရန်")} <ArrowRight size={14} />
       </Link>
     </div>
   );
 }
 
 export function SignOutButton() {
+  const { t } = useLanguage();
   const { client, user } = useVaultAccount();
   if (!user)
     return (
       <Link to="/account" className="account-nav">
-        Sign in
+        {t("Sign in", "Sign in")}
       </Link>
     );
   return (
@@ -624,7 +808,7 @@ export function SignOutButton() {
         void client?.auth.signOut();
       }}
     >
-      Sign out
+      {t("Sign out", "Sign out")}
     </button>
   );
 }
