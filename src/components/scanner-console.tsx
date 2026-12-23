@@ -23,21 +23,20 @@ import type { Session } from "@supabase/supabase-js";
 import type { Json, ScannerSignalRow } from "@/lib/supabase";
 import { getSupabaseClient } from "@/lib/supabase";
 import {
-  SCANNER_SCAN_TIMEFRAMES,
   isScannerScanTimeframe,
   timeframeSeconds,
   type ScannerAnalysis,
   type ScannerScanResponse,
   type ScannerTimeframe,
 } from "@/lib/scanner-analysis";
-import { getMarketSession } from "@/lib/market-session";
+import { evaluateScreenshotCzt, type ScreenshotEstimateMeta } from "@/lib/screenshot-czt";
 import { ScannerScanOverlay } from "@/components/scanner-scan-overlay";
 import { ScannerResultCard } from "@/components/scanner-result";
 import { useLanguage } from "@/lib/i18n";
 
 const supabase = getSupabaseClient();
 
-type ScanResponse = ScannerScanResponse;
+type ScanResponse = ScannerScanResponse & { screenshot?: ScreenshotEstimateMeta };
 type ScannerMode = "automated" | "screenshot";
 type SignalOutcome = ScannerSignalRow["outcome"];
 type SubscriptionStatus = {
@@ -72,9 +71,9 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   const queryClient = useQueryClient();
   const { t } = useLanguage();
   const scanAvailable = isScannerScanTimeframe(timeframe);
-  const liveDataRequiredCopy = t(
-    "Live data required: 1M and 5M are chart-only. Choose 15M or higher to scan with DELAYED data.",
-    "Live data လိုအပ်သည် — 1M နှင့် 5M သည် chart သာဖြစ်သည်။ 15M သို့မဟုတ် အထက်ကို ရွေးပြီး DELAYED data ဖြင့် scan လုပ်ပါ။",
+  const automatedDisabledCopy = t(
+    "Automated scan is disabled on 1M, 3M and 5M. Use Screenshot scan, or choose 15M or higher to scan with DELAYED data.",
+    "1M, 3M နှင့် 5M တွင် အလိုအလျောက် scan ပိတ်ထားသည်။ Screenshot scan ကို သုံးပါ၊ သို့မဟုတ် 15M သို့မဟုတ် အထက်ကို ရွေးပြီး DELAYED data ဖြင့် scan လုပ်ပါ။",
   );
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -84,13 +83,10 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   const [confirmPassword, setConfirmPassword] = useState("");
   const [authMessage, setAuthMessage] = useState("");
   const [authError, setAuthError] = useState("");
-  const [mode, setMode] = useState<ScannerMode>("automated");
-  const [levels, setLevels] = useState({ entry: "", stopLoss: "", takeProfit: "" });
-  const [referenceTimeframe, setReferenceTimeframe] = useState<ScannerTimeframe>(
-    isScannerScanTimeframe(timeframe) ? timeframe : "15M",
+  const [mode, setMode] = useState<ScannerMode>(
+    isScannerScanTimeframe(timeframe) ? "automated" : "screenshot",
   );
   const [lastScanTimeframe, setLastScanTimeframe] = useState<ScannerTimeframe>(timeframe);
-  const [referenceSession, setReferenceSession] = useState(() => getMarketSession(new Date()).name);
   const [cvdBias, setCvdBias] = useState<"bullish" | "bearish" | "neutral">("neutral");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
@@ -101,6 +97,10 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   const [autoEnabled, setAutoEnabled] = useState(true);
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [overlayKey, setOverlayKey] = useState(0);
+  const [confirmedResult, setConfirmedResult] = useState<ScanResponse | null>(null);
+  const [confirmPriceInput, setConfirmPriceInput] = useState("");
+  const [confirmError, setConfirmError] = useState("");
+  const [clock, setClock] = useState(() => Date.now());
   const lastAutoWindow = useRef("");
   const resultRef = useRef<HTMLDivElement>(null);
 
@@ -133,8 +133,15 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   }, [queryClient]);
 
   useEffect(() => {
-    setReferenceTimeframe(isScannerScanTimeframe(timeframe) ? timeframe : "15M");
     lastAutoWindow.current = "";
+    setMode(isScannerScanTimeframe(timeframe) ? "automated" : "screenshot");
+    setOverlayOpen(false);
+    setConfirmedResult(null);
+    setConfirmPriceInput("");
+    setConfirmError("");
+    setSaveError("");
+    setSavedResultAt(null);
+    setLastAttempt(null);
   }, [timeframe]);
 
   useEffect(() => {
@@ -194,17 +201,13 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   const scanMutation = useMutation({
     mutationFn: async ({
       scanMode,
-      plan,
       timeframe,
-      selectedSession,
       screenshot,
       selectedCvdBias,
       attemptId,
     }: {
       scanMode: ScannerMode;
-      plan?: { entry: number; stopLoss: number; takeProfit: number };
       timeframe?: ScannerTimeframe;
-      selectedSession?: string;
       screenshot?: File;
       selectedCvdBias?: "bullish" | "bearish" | "neutral";
       attemptId: string;
@@ -218,15 +221,14 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
         "payload",
         JSON.stringify({
           mode: scanMode,
-          ...(plan ? { plan } : {}),
           ...(timeframe ? { timeframe } : {}),
-          ...(selectedSession ? { session: selectedSession } : {}),
-          ...(selectedCvdBias ? { cvdBias: selectedCvdBias } : {}),
+          ...(scanMode === "screenshot" && selectedCvdBias ? { cvdBias: selectedCvdBias } : {}),
         }),
       );
       if (screenshot) form.set("image", screenshot, screenshot.name);
       const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 12_000);
+      const timeoutMs = scanMode === "screenshot" ? 60_000 : 12_000;
+      const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
       try {
         const response = await fetch("/api/scanner/analyze", {
           method: "POST",
@@ -253,24 +255,40 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
         }
         return payload as ScanResponse;
       } catch (error) {
-        if (controller.signal.aborted) throw new Error("Scan request timed out after 12 seconds.");
+        if (controller.signal.aborted) {
+          throw new Error(
+            scanMode === "screenshot"
+              ? "Screenshot scan timed out while waiting for AI vision. No signal was issued."
+              : "Scan request timed out after 12 seconds.",
+          );
+        }
         throw error;
       } finally {
         window.clearTimeout(timeoutId);
       }
     },
     onMutate: (variables) => {
+      setConfirmedResult(null);
+      setConfirmError("");
       setLastAttempt({
         attemptId: variables.attemptId,
         mode: variables.scanMode,
         startedAt: new Date().toISOString(),
         state: "running",
-        message: "Scan request is being checked against live access and data gates.",
+        message:
+          variables.scanMode === "screenshot"
+            ? "AI vision is reading the screenshot; only visible symbol, timeframe, candles and price are transcribed."
+            : "Scan request is being checked against live access and data gates.",
       });
     },
     onSuccess: (result, variables) => {
       setSaveError("");
       setSavedResultAt(null);
+      setConfirmedResult(null);
+      setConfirmError("");
+      setConfirmPriceInput(
+        result.screenshot?.readPrice != null ? String(result.screenshot.readPrice) : "",
+      );
       setLastAttempt({
         attemptId: result.attemptId ?? variables.attemptId,
         mode: variables.scanMode,
@@ -294,6 +312,16 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   const saveMutation = useMutation({
     mutationFn: async (result: ScanResponse) => {
       if (!supabase) throw new Error("Scanner storage is not configured.");
+      if (result.screenshot) {
+        if (!result.screenshot.priceConfirmed) {
+          throw new Error("Confirm the AI-read price before saving this Screenshot estimate.");
+        }
+        if (Date.now() >= Date.parse(result.screenshot.expiresAt)) {
+          throw new Error(
+            "This Screenshot estimate has expired after 2 candles. Run a fresh Screenshot scan.",
+          );
+        }
+      }
       const { data: authData } = await supabase.auth.getSession();
       const userId = authData.session?.user.id;
       if (!userId) throw new Error("Sign in before saving a signal.");
@@ -321,12 +349,33 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
     onError: (error: Error) => setSaveError(error.message),
   });
 
+  const resetScanMutation = useRef(scanMutation.reset);
+  resetScanMutation.current = scanMutation.reset;
+  useEffect(() => {
+    resetScanMutation.current();
+  }, [timeframe]);
+
+  const activeResult = confirmedResult ?? scanMutation.data ?? null;
+  const estimateExpiresAt = activeResult?.screenshot?.expiresAt ?? null;
+
+  useEffect(() => {
+    if (!estimateExpiresAt) return;
+    setClock(Date.now());
+    const timer = window.setInterval(() => setClock(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [estimateExpiresAt]);
+
+  const estimateRemainingMs =
+    estimateExpiresAt === null ? null : Math.max(0, Date.parse(estimateExpiresAt) - clock);
+  const estimateExpired = estimateRemainingMs !== null && estimateRemainingMs <= 0;
+
   const triggerScan = scanMutation.mutate;
   const scanPending = scanMutation.isPending;
 
   useEffect(() => {
     if (
       !isScannerScanTimeframe(timeframe) ||
+      mode !== "automated" ||
       !session ||
       !autoEnabled ||
       !subscriptionStatusQuery.data?.active
@@ -348,6 +397,7 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   }, [
     session,
     autoEnabled,
+    mode,
     scanPending,
     subscriptionStatusQuery.data?.active,
     triggerScan,
@@ -441,10 +491,6 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
     }
   }
 
-  function setField(field: keyof typeof levels, value: string) {
-    setLevels((current) => ({ ...current, [field]: value }));
-  }
-
   function chooseFile(selected?: File) {
     if (!selected) return;
     if (!["image/png", "image/jpeg", "image/webp"].includes(selected.type)) {
@@ -458,13 +504,18 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
       return;
     }
     setFileError("");
+    setConfirmError("");
+    setConfirmedResult(null);
+    setConfirmPriceInput("");
+    scanMutation.reset();
+    setLastAttempt(null);
     setFile(selected);
   }
 
   function startMarketScan() {
     setSaveError("");
     if (!scanAvailable) {
-      setSaveError(liveDataRequiredCopy);
+      setSaveError(automatedDisabledCopy);
       return;
     }
     scanMutation.reset();
@@ -478,7 +529,7 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
     setSaveError("");
     if (!scanAvailable) {
       setOverlayOpen(false);
-      setSaveError(liveDataRequiredCopy);
+      setSaveError(automatedDisabledCopy);
       return;
     }
     scanMutation.reset();
@@ -496,47 +547,79 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
 
   function runScan(scanMode: ScannerMode) {
     setSaveError("");
-    if (!scanAvailable) {
-      setSaveError(liveDataRequiredCopy);
+    if (scanMode === "automated") {
+      if (!scanAvailable) {
+        setSaveError(automatedDisabledCopy);
+        return;
+      }
+      startMarketScan();
       return;
     }
-    if (scanMode === "screenshot") {
-      if (!file) {
-        setFileError(
-          t(
-            "Select a chart screenshot before analyzing.",
-            "မစစ်ဆေးမီ chart screenshot ကို ရွေးပါ။",
-          ),
-        );
-        return;
-      }
-      const plan = {
-        entry: Number(levels.entry),
-        stopLoss: Number(levels.stopLoss),
-        takeProfit: Number(levels.takeProfit),
-      };
-      if (Object.values(plan).some((value) => !Number.isFinite(value) || value <= 0)) {
-        setFileError(
-          t(
-            "Enter positive entry, stop-loss and take-profit levels before analyzing.",
-            "မစစ်ဆေးမီ Entry, Stop loss နှင့် Take profit ကို အပေါင်းကိန်းများဖြင့် ထည့်ပါ။",
-          ),
-        );
-        return;
-      }
-      setFileError("");
-      scanMutation.mutate({
-        scanMode,
-        plan,
-        timeframe: referenceTimeframe,
-        selectedSession: referenceSession,
-        screenshot: file,
-        selectedCvdBias: cvdBias,
-        attemptId: crypto.randomUUID(),
-      });
-    } else {
-      startMarketScan();
+    if (!file) {
+      setFileError(
+        t(
+          "Select a fresh TradingView screenshot before running a Screenshot scan.",
+          "Screenshot scan မလုပ်မီ TradingView screenshot အသစ်ကို ရွေးပါ။",
+        ),
+      );
+      return;
     }
+    setFileError("");
+    setSaveError("");
+    setConfirmError("");
+    setConfirmedResult(null);
+    scanMutation.reset();
+    scanMutation.mutate({
+      scanMode: "screenshot",
+      timeframe,
+      screenshot: file,
+      selectedCvdBias: cvdBias,
+      attemptId: crypto.randomUUID(),
+    });
+  }
+
+  function chooseMode(nextMode: ScannerMode) {
+    if (nextMode === mode) return;
+    if (nextMode === "automated" && !scanAvailable) return;
+    setMode(nextMode);
+    setFileError("");
+    setSaveError("");
+    setConfirmError("");
+    setConfirmedResult(null);
+    setConfirmPriceInput("");
+    setSavedResultAt(null);
+    setLastAttempt(null);
+    setOverlayOpen(false);
+    scanMutation.reset();
+  }
+
+  function confirmReadPrice(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const base = scanMutation.data;
+    if (!base?.screenshot) return;
+    const price = Number(confirmPriceInput);
+    if (!Number.isFinite(price) || price <= 0) {
+      setConfirmError(
+        t(
+          "Enter the latest price shown on your chart.",
+          "သင့် chart တွင် မြင်ရသော နောက်ဆုံးဈေးကို ထည့်ပါ။",
+        ),
+      );
+      return;
+    }
+    const evaluated = evaluateScreenshotCzt({
+      read: base.screenshot.read,
+      requestedTimeframe: base.screenshot.requestedTimeframe,
+      now: new Date(base.checkedAt),
+      ...(base.context.cvdBias ? { cvdBias: base.context.cvdBias } : {}),
+      confirmedPrice: price,
+    });
+    setConfirmError("");
+    setConfirmPriceInput(price.toFixed(2));
+    setConfirmedResult({
+      ...evaluated,
+      ...(base.attemptId ? { attemptId: base.attemptId } : {}),
+    });
   }
 
   async function updateOutcome(row: ScannerSignalRow, outcome: SignalOutcome) {
@@ -667,20 +750,18 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
     );
   }
 
-  const result = scanMutation.data;
+  const result = activeResult;
   const rows = history.data ?? [];
-  const riskRewardPreview = (() => {
-    const entry = Number(levels.entry);
-    const stopLoss = Number(levels.stopLoss);
-    const takeProfit = Number(levels.takeProfit);
-    if (![entry, stopLoss, takeProfit].every((value) => Number.isFinite(value) && value > 0))
-      return null;
-    const directional =
-      (stopLoss < entry && takeProfit > entry) || (stopLoss > entry && takeProfit < entry);
-    const risk = Math.abs(entry - stopLoss);
-    const reward = Math.abs(takeProfit - entry);
-    return { ratio: directional && risk > 0 ? reward / risk : null, directional };
-  })();
+  const screenshot = result?.screenshot ?? null;
+  const screenshotReadPrice = screenshot?.readPrice ?? null;
+  const runDisabled = scanMutation.isPending || (mode === "automated" && !scanAvailable);
+  const canConfirmPrice = Boolean(screenshot) && !screenshot?.priceConfirmed && !estimateExpired;
+  const remainingLabel =
+    estimateRemainingMs === null
+      ? null
+      : `${Math.floor(estimateRemainingMs / 60_000)}:${String(
+          Math.floor((estimateRemainingMs % 60_000) / 1_000),
+        ).padStart(2, "0")}`;
 
   return (
     <div className="scanner-workspace">
@@ -695,7 +776,7 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
           </p>
         </div>
         <div className="scanner-toolbar-actions">
-          {scanAvailable && (
+          {scanAvailable && mode === "automated" && (
             <label className="scanner-auto-toggle">
               <input
                 type="checkbox"
@@ -734,7 +815,9 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
               <div>
                 <span className="eyebrow">
                   CZT · RULE-BASED ENGINE ·{" "}
-                  {scanAvailable ? t("DELAYED data", "DELAYED data") : t("CHART ONLY", "CHART သာ")}
+                  {scanAvailable
+                    ? t("DELAYED data", "DELAYED data")
+                    : t("SCREENSHOT SCAN", "SCREENSHOT SCAN")}
                 </span>
                 <h2>{t("Run a disciplined scan", "စည်းကမ်းရှိစွာ scan လုပ်ပါ")}</h2>
               </div>
@@ -747,12 +830,15 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                 <CircleAlert size={17} aria-hidden="true" />
                 <div>
                   <strong>
-                    {t("Chart only · Live data required", "Chart သာ · Live data လိုအပ်သည်")}
+                    {t(
+                      "Automated scan off · Screenshot scan available",
+                      "အလိုအလျောက် scan ပိတ် · Screenshot scan ရနိုင်သည်",
+                    )}
                   </strong>
                   <p>
                     {t(
-                      "1M and 5M are available on the TradingView chart only. Choose 15M, 1H, 4H or 1D to run a delayed-data scan.",
-                      "1M နှင့် 5M ကို TradingView chart တွင်သာ ကြည့်နိုင်သည်။ 15M, 1H, 4H သို့မဟုတ် 1D ကို ရွေးပြီး နောက်ကျ data ဖြင့် scan လုပ်ပါ။",
+                      `Automated scan stays disabled on 1M, 3M and 5M. Upload a fresh TradingView ${timeframe} screenshot: AI vision reads the symbol, timeframe, candles and price levels, then applies only the CZT rules it can verify.`,
+                      `1M, 3M နှင့် 5M တွင် အလိုအလျောက် scan ပိတ်ထားသည်။ TradingView ${timeframe} screenshot အသစ်ကို တင်ပါ — AI vision က symbol, timeframe, candle နှင့် ဈေးများကို ဖတ်ပြီး အတည်ပြုနိုင်သော CZT စည်းမျဉ်းများကိုသာ စစ်ဆေးသည်။`,
                     )}
                   </p>
                 </div>
@@ -767,130 +853,38 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                 type="button"
                 className={mode === "automated" ? "selected" : ""}
                 aria-pressed={mode === "automated"}
-                onClick={() => setMode("automated")}
+                disabled={!scanAvailable}
+                onClick={() => chooseMode("automated")}
               >
                 <Activity size={15} /> {t("Automated scan", "အလိုအလျောက် scan")}
+                {!scanAvailable && <small className="scanner-mode-off">OFF</small>}
               </button>
               <button
                 type="button"
                 className={mode === "screenshot" ? "selected" : ""}
                 aria-pressed={mode === "screenshot"}
-                onClick={() => setMode("screenshot")}
+                onClick={() => chooseMode("screenshot")}
               >
-                <ImagePlus size={15} /> {t("Screenshot levels", "Screenshot level များ")}
+                <ImagePlus size={15} /> {t("Screenshot scan", "Screenshot scan")}
               </button>
             </div>
 
             {mode === "screenshot" && (
               <div className="scanner-screenshot-flow">
-                <div className="scanner-level-grid">
-                  {(["entry", "stopLoss", "takeProfit"] as const).map((field) => (
-                    <label key={field}>
-                      {field === "entry"
-                        ? "Entry"
-                        : field === "stopLoss"
-                          ? t("Stop loss", "SL")
-                          : t("Take profit", "TP")}
-                      <input
-                        inputMode="decimal"
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        value={levels[field]}
-                        onChange={(event) => setField(field, event.target.value)}
-                        placeholder="0.00"
-                      />
-                    </label>
-                  ))}
-                </div>
-                <div
-                  className={`scanner-rr-preview ${
-                    riskRewardPreview === null
-                      ? "pending"
-                      : riskRewardPreview.ratio !== null && riskRewardPreview.ratio >= 3
-                        ? "passed"
-                        : "failed"
-                  }`}
-                  role="status"
-                  aria-live="polite"
-                >
-                  <strong>
-                    {riskRewardPreview?.ratio !== null && riskRewardPreview?.ratio !== undefined
-                      ? `R:R 1:${riskRewardPreview.ratio.toFixed(1)}`
-                      : t("R:R pending", "R:R စောင့်ဆိုင်းနေသည်")}
-                  </strong>
-                  <span>
-                    {!riskRewardPreview
-                      ? t(
-                          "Enter entry, stop loss and take profit to check the 1:3 minimum.",
-                          "အနည်းဆုံး 1:3 စစ်ဆေးရန် Entry, Stop loss နှင့် Take profit ကို ထည့်ပါ။",
-                        )
-                      : !riskRewardPreview.directional
-                        ? t(
-                            "Stop loss and target must be on opposite sides of entry.",
-                            "Stop loss နှင့် Target သည် Entry ၏ ဆန့်ကျင်ဘက်နှစ်ဖက်တွင် ရှိရမည်။",
-                          )
-                        : riskRewardPreview.ratio !== null && riskRewardPreview.ratio >= 3
-                          ? t(
-                              "Meets the minimum 1:3 reward-to-risk gate.",
-                              "အနည်းဆုံး R:R 1:3 gate နှင့် ကိုက်ညီသည်။",
-                            )
-                          : t(
-                              "Below the 1:3 minimum; the scan will be rejected by the R:R gate.",
-                              "1:3 အောက် နည်းနေသဖြင့် R:R gate က scan ကို ပယ်ချမည်။",
-                            )}
-                  </span>
-                </div>
-                <div className="scanner-context-grid">
+                <div className="scanner-read-summary">
+                  <div>
+                    <span className="scanner-kicker">
+                      <ScanLine size={13} /> {t("SCREENSHOT SCAN", "SCREENSHOT SCAN")}
+                    </span>
+                    <p>
+                      {t(
+                        `AI vision reads the symbol, timeframe, visible candles and price levels from one fresh TradingView screenshot. It must read XAUUSD on ${timeframe} to match this page; otherwise the result is WAIT.`,
+                        `AI vision သည် TradingView screenshot အသစ်တစ်ခုမှ symbol, timeframe, candle များနှင့် ဈေးအဆင့်များကို ဖတ်သည်။ ဤစာမျက်နှာနှင့် ကိုက်ရန် XAUUSD နှင့် ${timeframe} ဖြစ်ရမည်၊ မဟုတ်ပါက WAIT ဖြစ်သည်။`,
+                      )}
+                    </p>
+                  </div>
                   <label>
-                    {t("Chart timeframe", "Chart timeframe")}
-                    <select
-                      value={referenceTimeframe}
-                      onChange={(event) =>
-                        setReferenceTimeframe(event.target.value as ScannerTimeframe)
-                      }
-                    >
-                      {SCANNER_SCAN_TIMEFRAMES.map((period) => (
-                        <option key={period} value={period}>
-                          {period}
-                          {" · "}
-                          {period === "1M"
-                            ? t("1 minute", "1 မိနစ်")
-                            : period === "5M"
-                              ? t("5 minutes", "5 မိနစ်")
-                              : period === "15M"
-                                ? t("15 minutes", "15 မိနစ်")
-                                : period === "1H"
-                                  ? t("1 hour", "1 နာရီ")
-                                  : period === "4H"
-                                    ? t("4 hours", "4 နာရီ")
-                                    : t("1 day", "1 ရက်")}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    {t("Observed session", "တွေ့ရှိသော session")}
-                    <select
-                      value={referenceSession}
-                      onChange={(event) => setReferenceSession(event.target.value)}
-                    >
-                      {[
-                        "Asian / Tokyo",
-                        "London",
-                        "London / New York Overlap",
-                        "New York",
-                        "Market Closed / Low Liquidity",
-                        "Market Closed",
-                      ].map((sessionName) => (
-                        <option key={sessionName} value={sessionName}>
-                          {sessionName}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    {t("OHLCV Approx. / Non-L2 CVD bias", "OHLCV ခန့်မှန်း / Non-L2 CVD bias")}
+                    {t("CVD bias (optional conflict check)", "CVD bias (optional)")}
                     <select
                       value={cvdBias}
                       onChange={(event) => setCvdBias(event.target.value as typeof cvdBias)}
@@ -933,8 +927,8 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                         </strong>
                         <small>
                           {t(
-                            "Sent securely to the scanner endpoint for this analysis only",
-                            "ဤခွဲခြမ်းစိတ်ဖြာမှုအတွက်သာ scanner endpoint သို့ လုံခြုံစွာ ပို့သည်",
+                            "Fresh TradingView screenshot · PNG, JPG or WebP · max 10 MB · sent only for this scan",
+                            "TradingView screenshot အသစ် · PNG, JPG သို့မဟုတ် WebP · 10 MB အများဆုံး · ဤ scan အတွက်သာ ပို့သည်",
                           )}
                         </small>
                       </span>
@@ -954,8 +948,8 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                 </div>
                 <p className="scanner-disclosure">
                   {t(
-                    "The screenshot and inputs are sent to the authenticated scanner endpoint. No vision provider is configured, so analysis uses fresh OHLCV candles and the live USD news gate rather than reading image pixels; CVD is an OHLCV approximation, not L2 order flow.",
-                    "Screenshot နှင့် ထည့်သွင်းချက်များကို authenticated scanner endpoint သို့ ပို့သည်။ Vision provider မရှိသောကြောင့် ပုံ pixels ကို မဖတ်ဘဲ OHLCV candle အသစ်များနှင့် USD news gate ကို သုံးသည်။ CVD သည် OHLCV ခန့်မှန်းချက်ဖြစ်ပြီး L2 order flow မဟုတ်ပါ။",
+                    "Screenshot scan sends this image to the authenticated scanner endpoint for this request only. AI vision transcribes only what is legible: symbol, timeframe, visible candles and the latest price. Volume and prices are never invented; volume, CVD order flow, news and session are marked unverified. You must confirm the AI-read price. The result is labeled Screenshot estimate and expires after 2 candles.",
+                    "Screenshot scan သည် ဤပုံကို authenticated scanner endpoint သို့ ဤတောင်းဆိုမှုအတွက်သာ ပို့သည်။ AI vision သည် မြင်နိုင်သော symbol, timeframe, candle များနှင့် နောက်ဆုံးဈေးကိုသာ ရေးမှတ်သည်။ Volume နှင့် ဈေးများကို ခန့်မှန်းမထည့်ပါ။ Volume, CVD order flow, သတင်းနှင့် session တို့ကို အတည်မပြုနိုင်ဟု မှတ်သားထားသည်။ AI ဖတ်ထားသော ဈေးကို သင်အတည်ပြုရမည်။ ရလဒ်ကို Screenshot estimate ဟု တံဆိပ်တပ်ပြီး candle ၂ ခုပြီးလျှင် သက်တမ်းကုန်သည်။",
                   )}
                 </p>
               </div>
@@ -977,50 +971,150 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
               </p>
             )}
             <button
-              className={`primary-button scanner-run-button ${scanAvailable ? "" : "live-required"}`}
+              className={`primary-button scanner-run-button ${mode === "automated" && !scanAvailable ? "live-required" : ""}`}
               type="button"
-              disabled={scanMutation.isPending || !scanAvailable}
+              disabled={runDisabled}
               onClick={() => runScan(mode)}
             >
-              {!scanAvailable ? (
+              {mode === "automated" && !scanAvailable ? (
                 <>
-                  <CircleAlert size={15} /> {t("Live data required", "Live data လိုအပ်သည်")}
+                  <CircleAlert size={15} />{" "}
+                  {t(
+                    `Automated scan off on ${timeframe}`,
+                    `${timeframe} တွင် အလိုအလျောက် scan ပိတ်`,
+                  )}
                 </>
               ) : scanMutation.isPending ? (
                 <>
                   <LoaderCircle size={15} className="spin" />{" "}
-                  {t("Evaluating gates…", "Gate များကို စစ်ဆေးနေသည်…")}
+                  {mode === "screenshot"
+                    ? t("AI vision reading screenshot…", "AI vision ဖြင့် screenshot ဖတ်နေသည်…")
+                    : t("Evaluating gates…", "Gate များကို စစ်ဆေးနေသည်…")}
                 </>
               ) : (
                 <>
                   <ScanLine size={15} />{" "}
                   {mode === "screenshot"
-                    ? t("Analyze Screenshot (CZT + News)", "Screenshot စစ်ဆေးရန် (CZT + News)")
+                    ? t("Screenshot scan", "Screenshot scan")
                     : t(`Scan ${timeframe} Market`, `${timeframe} Market ကို Scan လုပ်ရန်`)}
                 </>
               )}
             </button>
             <p className="scanner-schedule-note">
               <Clock3 size={13} />{" "}
-              {scanAvailable
+              {mode === "screenshot"
                 ? t(
-                    `Auto mode checks once per ${timeframe} candle close while this page is open. Data is delayed.`,
-                    `ဤစာမျက်နှာ ဖွင့်ထားစဉ် ${timeframe} candle ပိတ်တိုင်း အလိုအလျောက် တစ်ကြိမ် စစ်ဆေးသည်။ Data နောက်ကျသည်။`,
+                    `Screenshot estimate: confirm the read price, and the estimate expires after 2 × ${timeframe} candles. Automated scan stays off on 1M, 3M and 5M.`,
+                    `Screenshot ခန့်မှန်းချက် — ဖတ်ထားသော ဈေးကို အတည်ပြုပါ၊ ${timeframe} candle ၂ ခုပြီးလျှင် သက်တမ်းကုန်သည်။ 1M, 3M နှင့် 5M တွင် အလိုအလျောက် scan ပိတ်ထားသည်။`,
                   )
                 : t(
-                    "1M and 5M are chart-only. Select 15M or higher to scan with DELAYED data.",
-                    "1M နှင့် 5M သည် chart သာဖြစ်သည်။ 15M သို့မဟုတ် အထက်ကို ရွေးပြီး DELAYED data ဖြင့် scan လုပ်ပါ။",
+                    `Auto mode checks once per ${timeframe} candle close while this page is open. Data is delayed.`,
+                    `ဤစာမျက်နှာ ဖွင့်ထားစဉ် ${timeframe} candle ပိတ်တိုင်းအလိုအလျောက် တစ်ကြိမ် စစ်ဆေးသည်။ Data နောက်ကျသည်။`,
                   )}
             </p>
           </section>
 
           {result && (
             <div ref={resultRef} className="scanner-result-anchor">
+              {screenshot && (
+                <section
+                  className={`glass scanner-price-confirm ${screenshot.priceConfirmed ? "confirmed" : ""} ${estimateExpired ? "expired" : ""}`}
+                  aria-live="polite"
+                >
+                  <div className="scanner-price-confirm-copy">
+                    <span className="scanner-kicker">
+                      <ShieldCheck size={13} />{" "}
+                      {t("SCREENSHOT ESTIMATE · PRICE CHECK", "SCREENSHOT ESTIMATE · PRICE CHECK")}
+                    </span>
+                    <h3>{t("Confirm the AI-read price", "AI ဖတ်ထားသော ဈေးကို အတည်ပြုပါ")}</h3>
+                    <p>
+                      {t("AI vision read", "AI vision ဖတ်ထားသည်မှာ")}{" "}
+                      <strong>{screenshot.symbol ?? t("unknown symbol", "symbol မသိ")}</strong> ·{" "}
+                      <strong>
+                        {screenshot.timeframe ?? t("unknown timeframe", "timeframe မသိ")}
+                      </strong>{" "}
+                      ·{" "}
+                      <strong className="numeric">
+                        {screenshotReadPrice === null ? "—" : money(screenshotReadPrice)}
+                      </strong>{" "}
+                      {t(
+                        `with ${screenshot.candlesRead} candle${screenshot.candlesRead === 1 ? "" : "s"} visible on this ${screenshot.requestedTimeframe} page.`,
+                        `— ${screenshot.requestedTimeframe} စာမျက်နှာအတွက် candle ${screenshot.candlesRead} ခု မြင်ရသည်။`,
+                      )}
+                    </p>
+                    {screenshot.issues.length > 0 && (
+                      <p className="scanner-price-confirm-warning" role="status">
+                        {screenshot.issues[0]}
+                      </p>
+                    )}
+                    <small>
+                      {screenshot.priceConfirmed
+                        ? t(
+                            `Price confirmed at ${money(screenshot.confirmedPrice)}.`,
+                            `ဈေးကို ${money(screenshot.confirmedPrice)} တွင် အတည်ပြုပြီး။`,
+                          )
+                        : estimateExpired
+                          ? t(
+                              "This Screenshot estimate expired after 2 candles. Upload a fresh screenshot.",
+                              "ဤ Screenshot ခန့်မှန်းချက်သည် candle ၂ ခုပြီးလျှင် သက်တမ်းကုန်သွားသည်။ Screenshot အသစ်တင်ပါ။",
+                            )
+                          : t(
+                              "Check the latest price on your chart and confirm it. If the AI misread it, correct it here first.",
+                              "သင့် chart ပေါ်ရှိ နောက်ဆုံးဈေးကို စစ်ဆေးပြီး အတည်ပြုပါ။ AI မှားဖတ်ထားပါက ဤနေရာတွင် ပြင်ပါ။",
+                            )}
+                    </small>
+                  </div>
+                  <form className="scanner-price-confirm-form" onSubmit={confirmReadPrice}>
+                    <label htmlFor="scanner-confirm-price">
+                      {t("Latest price on your chart", "သင့် chart ပေါ်ရှိ နောက်ဆုံးဈေး")}
+                    </label>
+                    <div>
+                      <input
+                        id="scanner-confirm-price"
+                        type="number"
+                        inputMode="decimal"
+                        min="0.01"
+                        step="0.01"
+                        placeholder="0.00"
+                        value={confirmPriceInput}
+                        disabled={!canConfirmPrice}
+                        onChange={(event) => setConfirmPriceInput(event.target.value)}
+                      />
+                      <button type="submit" className="primary-button" disabled={!canConfirmPrice}>
+                        {screenshot.priceConfirmed ? (
+                          <>
+                            <Check size={14} /> {t("Confirmed", "အတည်ပြုပြီး")}
+                          </>
+                        ) : (
+                          t("Confirm price", "ဈေး အတည်ပြုရန်")
+                        )}
+                      </button>
+                    </div>
+                    {confirmError && (
+                      <p className="scanner-inline-error" role="alert">
+                        {confirmError}
+                      </p>
+                    )}
+                    {estimateRemainingMs !== null && (
+                      <small>
+                        {estimateExpired
+                          ? t("Expired after 2 candles", "Candle ၂ ခုပြီး သက်တမ်းကုန်")
+                          : t(
+                              `Expires in ${remainingLabel} · after 2 × ${screenshot.requestedTimeframe} candles`,
+                              `${remainingLabel} အတွင်း သက်တမ်းကုန်မည် · ${screenshot.requestedTimeframe} candle ၂ ခု`,
+                            )}
+                      </small>
+                    )}
+                  </form>
+                </section>
+              )}
               <ScannerResultCard
                 result={result}
                 onSave={() => saveMutation.mutate(result)}
                 isSaving={saveMutation.isPending}
                 isSaved={savedResultAt === result.checkedAt}
+                expired={estimateExpired}
+                remainingLabel={remainingLabel}
               />
             </div>
           )}
@@ -1057,7 +1151,7 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                 <p>{lastAttempt.message}</p>
                 <small>
                   {lastAttempt.mode === "screenshot"
-                    ? t("Screenshot levels", "Screenshot level များ")
+                    ? t("Screenshot estimate", "Screenshot ခန့်မှန်းချက်")
                     : t("Automated", "အလိုအလျောက်")}{" "}
                   · {t("attempt", "ကြိုးစားမှု")} {lastAttempt.attemptId}
                 </small>
@@ -1107,6 +1201,12 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                 "လိုအပ်သော data သို့မဟုတ် risk gate တစ်ခုခု မပြည့်မီပါက signal မထုတ်ပါ။",
               )}
             </p>
+            <p>
+              {t(
+                "Screenshot scan (1M, 3M, 5M and every chart timeframe) verifies only what the image shows: symbol, timeframe, visible candle structure, visible levels and 1:3 risk geometry. Volume, CVD order flow, news and session stay unverified, and the estimate expires after 2 candles.",
+                "Screenshot scan (1M, 3M, 5M နှင့် chart timeframe အားလုံး) သည် ပုံတွင် မြင်ရသည့် symbol, timeframe, candle ဖွဲ့စည်းပုံ, level များနှင့် 1:3 risk geometry ကိုသာ စစ်ဆေးသည်။ Volume, CVD order flow, သတင်းနှင့် session တို့ကို အတည်မပြုနိုင်ဟု ထားရှိပြီး ခန့်မှန်းချက်သည် candle ၂ ခုပြီးလျှင် သက်တမ်းကုန်သည်။",
+              )}
+            </p>
             <ul>
               <li>
                 <Check size={13} />{" "}
@@ -1146,8 +1246,14 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
             </div>
             <p>
               {t(
-                "The scanner runs on 15M, 1H, 4H and 1D using spot-adjusted Yahoo Finance GC=F candles labeled DELAYED data. 1M and 5M are chart-only; scanning them requires a live data provider. A configured live provider is used automatically for 15M+ when available.",
-                "Scanner သည် 15M, 1H, 4H နှင့် 1D ကို spot-adjusted Yahoo Finance GC=F candle များဖြင့် စစ်ဆေးပြီး DELAYED data အဖြစ် သတ်မှတ်သည်။ 1M နှင့် 5M သည် chart သာဖြစ်ပြီး scan လုပ်ရန် live data provider လိုအပ်သည်။ Live provider သတ်မှတ်ထားပါက 15M နှင့် အထက်အတွက် အလိုအလျောက် သုံးမည်ဖြစ်သည်။",
+                "The automated scanner runs on 15M, 1H, 4H and 1D using spot-adjusted Yahoo Finance GC=F candles labeled DELAYED data. Automated scan stays disabled on 1M, 3M and 5M; a configured live provider is used automatically for 15M+ when available.",
+                "အလိုအလျောက် scanner သည် 15M, 1H, 4H နှင့် 1D ကို spot-adjusted Yahoo Finance GC=F candle များဖြင့် စစ်ဆေးပြီး DELAYED data အဖြစ် သတ်မှတ်သည်။ 1M, 3M နှင့် 5M တွင် အလိုအလျောက် scan ပိတ်ထားသည်။ Live provider သတ်မှတ်ထားပါက 15M နှင့် အထက်အတွက် အလိုအလျောက် သုံးမည်ဖြစ်သည်။",
+              )}
+            </p>
+            <p>
+              {t(
+                "Screenshot scan is available on 1M, 3M, 5M and every chart timeframe. AI vision transcribes only what is legible in one fresh TradingView screenshot: symbol, timeframe, visible candles and the latest price. Unclear images, non-XAUUSD symbols or a timeframe that does not match the page return WAIT. You confirm the read price, the result is labeled Screenshot estimate, and it expires after 2 candles. AI vision can misread candles; volume, CVD order flow, news and session are never invented or treated as passed.",
+                "Screenshot scan ကို 1M, 3M, 5M နှင့် chart timeframe အားလုံးတွင် သုံးနိုင်သည်။ AI vision သည် TradingView screenshot အသစ်တစ်ခုတွင် မြင်နိုင်သော symbol, timeframe, candle များနှင့် နောက်ဆုံးဈေးကိုသာ ရေးမှတ်သည်။ မရှင်းသောပုံ၊ XAUUSD မဟုတ်သော symbol သို့မဟုတ် စာမျက်နှာ timeframe နှင့် မကိုက်ညီပါက WAIT ဖြစ်သည်။ ဖတ်ထားသော ဈေးကို သင်အတည်ပြုရမည်၊ ရလဒ်ကို Screenshot estimate ဟု တံဆိပ်တပ်ပြီး candle ၂ ခုပြီးလျှင် သက်တမ်းကုန်သည်။ AI vision သည် candle များကို မှားဖတ်နိုင်သည်။ Volume, CVD order flow, သတင်းနှင့် session တို့ကို ခန့်မှန်းမထည့်ပါ၊ အောင်မြင်သော gate များအဖြစ်လည်း မသတ်မှတ်ပါ။",
               )}
             </p>
             <p>
@@ -1309,7 +1415,7 @@ function HistoryRow({
           <strong>
             {row.mode === "automated"
               ? t("Automated scan", "အလိုအလျောက် scan")
-              : t("Screenshot levels", "Screenshot level များ")}
+              : t("Screenshot estimate", "Screenshot ခန့်မှန်းချက်")}
           </strong>
           <small>{dateTime(row.created_at)}</small>
         </span>

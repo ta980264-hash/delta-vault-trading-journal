@@ -7,6 +7,7 @@ import {
   CalendarClock,
   Check,
   CircleAlert,
+  Clock3,
   Gauge,
   Layers,
   LoaderCircle,
@@ -22,6 +23,7 @@ import type {
   ScannerScanResponse,
   WaitPlans,
 } from "@/lib/scanner-analysis";
+import type { ScreenshotEstimateMeta } from "@/lib/screenshot-czt";
 import { useLanguage } from "@/lib/i18n";
 
 const priceFormat = new Intl.NumberFormat("en-US", {
@@ -52,14 +54,20 @@ export function ScannerResultCard({
   onSave,
   isSaving,
   isSaved,
+  expired = false,
+  remainingLabel = null,
 }: {
-  result: ScannerScanResponse;
+  result: ScannerScanResponse & { screenshot?: ScreenshotEstimateMeta };
   onSave: () => void;
   isSaving: boolean;
   isSaved: boolean;
+  expired?: boolean;
+  remainingLabel?: string | null;
 }) {
   const { t, isBurmese } = useLanguage();
   const verdictClass = result.verdict.toLowerCase();
+  const screenshot = result.screenshot ?? null;
+  const timeframe = result.context.requestedTimeframe;
   const sections: AnalysisSection[] = result.analysisSections ?? [
     { key: "trend", title: "Trend", text: result.reasoning.condition },
     { key: "keyLevels", title: "Key levels", text: result.reasoning.zone },
@@ -71,51 +79,147 @@ export function ScannerResultCard({
     !result.checks.dataFresh ? "OHLCV freshness" : null,
     !result.checks.newsClear ? "USD news" : null,
   ].filter((gate): gate is string => Boolean(gate));
-  const failedGates = [
-    ...(!result.checks.riskRewardValid ? ["R:R"] : []),
-    ...(failedDataGates.length ? ["data"] : []),
-  ];
-  if (result.verdict === "WAIT" && failedGates.length === 0) failedGates.push("CZT checklist");
-  const checks = [
-    ["Session open", result.checks.sessionOpen],
-    ["Candle freshness", result.checks.dataFresh],
-    ["ATR regime", result.checks.volatilityValid],
-    ["Level reaction", result.checks.trigger],
-    ["Volume aligned", result.checks.volumeAligned],
-    ["OHLCV Approx. / Non-L2 CVD", result.checks.cvdAligned],
-    ["Risk / reward ≥ 1:3", result.checks.riskRewardValid],
-    ["USD news gate", result.checks.newsClear],
-  ] as const;
+  const failedGates = screenshot
+    ? [
+        ...(screenshot.checks.imageReadable ? [] : ["image read"]),
+        ...(screenshot.checks.symbolMatches ? [] : ["XAUUSD symbol"]),
+        ...(screenshot.checks.timeframeMatches ? [] : ["timeframe"]),
+        ...(screenshot.checks.priceConsistent ? [] : ["price read"]),
+        ...(screenshot.checks.volatilityValid ? [] : ["ATR"]),
+        ...(screenshot.checks.trigger ? [] : ["CZT structure"]),
+        ...(screenshot.checks.riskRewardValid ? [] : ["R:R"]),
+        ...(screenshot.checks.cvdAligned ? [] : ["CVD bias"]),
+      ]
+    : [
+        ...(!result.checks.riskRewardValid ? ["R:R"] : []),
+        ...(failedDataGates.length ? ["data"] : []),
+      ];
+  if (result.verdict === "WAIT" && failedGates.length === 0) {
+    failedGates.push(screenshot ? "screenshot CZT checklist" : "CZT checklist");
+  }
+  const checks: ReadonlyArray<readonly [string, boolean]> = screenshot
+    ? [
+        ["Image readable", screenshot.checks.imageReadable],
+        ["Symbol is XAUUSD", screenshot.checks.symbolMatches],
+        ["Timeframe matches", screenshot.checks.timeframeMatches],
+        ["Read price confirmed", screenshot.checks.priceConfirmed],
+        ["Price read consistent", screenshot.checks.priceConsistent],
+        ["ATR regime", screenshot.checks.volatilityValid],
+        ["Level reaction", screenshot.checks.trigger],
+        ["Liquidity sweep / swing test", screenshot.checks.sweep],
+        ["Risk / reward ≥ 1:3", screenshot.checks.riskRewardValid],
+        ["CVD bias not conflicting", screenshot.checks.cvdAligned],
+      ]
+    : [
+        ["Session open", result.checks.sessionOpen],
+        ["Candle freshness", result.checks.dataFresh],
+        ["ATR regime", result.checks.volatilityValid],
+        ["Level reaction", result.checks.trigger],
+        ["Volume aligned", result.checks.volumeAligned],
+        ["OHLCV Approx. / Non-L2 CVD", result.checks.cvdAligned],
+        ["Risk / reward ≥ 1:3", result.checks.riskRewardValid],
+        ["USD news gate", result.checks.newsClear],
+      ];
   const ringCircumference = 2 * Math.PI * 27;
   const ringOffset = ringCircumference * (1 - Math.max(0, Math.min(100, result.confidence)) / 100);
   const spot = result.spot;
-  const timeframe = result.context.requestedTimeframe;
+  const profileLabels = screenshot
+    ? { vah: "HIGH", poc: "MID", val: "LOW" }
+    : { vah: "VAH", poc: "POC", val: "VAL" };
+  const saveLocked =
+    (expired && Boolean(screenshot)) || Boolean(screenshot && !screenshot.priceConfirmed);
 
   return (
-    <section className={`scanner-result-v2 ${verdictClass}`} aria-live="polite">
+    <section
+      className={`scanner-result-v2 ${verdictClass}${screenshot ? " estimate" : ""}${expired && screenshot ? " expired" : ""}`}
+      aria-live="polite"
+    >
+      {expired && screenshot && (
+        <div className="scanner-result-expired-banner" role="status">
+          <Clock3 size={14} aria-hidden="true" />
+          <span>
+            {t(
+              `Screenshot estimate expired after 2 × ${timeframe} candles. Upload a fresh screenshot to run a new scan.`,
+              `Screenshot ခန့်မှန်းချက်သည် ${timeframe} candle ၂ ခုပြီးလျှင် သက်တမ်းကုန်သွားသည်။ Scan အသစ်အတွက် screenshot အသစ်တင်ပါ။`,
+            )}
+          </span>
+        </div>
+      )}
       <header className="result-head">
         <div>
           <span className="scanner-kicker">
             <ScanLine size={13} />{" "}
             {result.mode === "automated"
               ? t("SCAN RESULT · AUTOMATED CZT", "SCAN ရလဒ် · AUTOMATED CZT")
-              : t("SCAN RESULT · SCREENSHOT CZT + NEWS", "SCAN ရလဒ် · SCREENSHOT CZT + NEWS")}
+              : expired
+                ? t("SCREENSHOT ESTIMATE · EXPIRED", "SCREENSHOT ESTIMATE · သက်တမ်းကုန်")
+                : t("SCREENSHOT ESTIMATE · AI VISION READ", "SCREENSHOT ESTIMATE · AI VISION READ")}
           </span>
-          <p className="result-meta">
-            {t("Evaluated", "စစ်ဆေးချိန်")} {dateTime(result.checkedAt)} · {t("Candle", "Candle")}{" "}
-            {dateTime(result.market.candleAt)} · {t("News", "News")}{" "}
-            {result.news.stale ? t("stale", "နောက်ကျ") : t("checked", "စစ်ပြီး")}
-          </p>
+          {screenshot ? (
+            <p className="result-meta">
+              {t("Evaluated", "စစ်ဆေးချိန်")} {dateTime(result.checkedAt)} ·{" "}
+              {screenshot.symbol ?? t("symbol unknown", "symbol မသိ")} ·{" "}
+              {screenshot.timeframe ?? t("timeframe unknown", "timeframe မသိ")} ·{" "}
+              {screenshot.readPrice === null
+                ? t("no price read", "ဈေး မဖတ်နိုင်")
+                : t(
+                    `AI read ${money(screenshot.readPrice)}`,
+                    `AI ဖတ်ဈေး ${money(screenshot.readPrice)}`,
+                  )}
+              {" · "}
+              {screenshot.priceConfirmed
+                ? t(
+                    `confirmed ${money(screenshot.confirmedPrice)}`,
+                    `အတည်ပြုဈေး ${money(screenshot.confirmedPrice)}`,
+                  )
+                : t("awaiting price confirmation", "ဈေး အတည်ပြုချက် စောင့်နေသည်")}
+            </p>
+          ) : (
+            <p className="result-meta">
+              {t("Evaluated", "စစ်ဆေးချိန်")} {dateTime(result.checkedAt)} · {t("Candle", "Candle")}{" "}
+              {dateTime(result.market.candleAt)} · {t("News", "News")}{" "}
+              {result.news.stale ? t("stale", "နောက်ကျ") : t("checked", "စစ်ပြီး")}
+            </p>
+          )}
         </div>
         <span className="result-spot-chip-group">
-          {result.market.delayed && (
-            <span className="result-spot-chip delayed">
-              <i aria-hidden="true" /> {t("DELAYED data", "DELAYED data")}
-            </span>
+          {screenshot ? (
+            <>
+              <span className="result-spot-chip estimate">
+                <i aria-hidden="true" /> {t("Screenshot estimate", "Screenshot ခန့်မှန်းချက်")}
+              </span>
+              <span className={`result-spot-chip estimate-expiry${expired ? " expired" : ""}`}>
+                <i aria-hidden="true" />{" "}
+                {expired
+                  ? t("Expired after 2 candles", "Candle ၂ ခုပြီး သက်တမ်းကုန်")
+                  : remainingLabel
+                    ? t(
+                        `Expires in ${remainingLabel} · 2 candles`,
+                        `${remainingLabel} · candle ၂ ခု`,
+                      )
+                    : t("Expires after 2 candles", "Candle ၂ ခုပြီး သက်တမ်းကုန်")}
+              </span>
+              <span
+                className={`result-spot-chip estimate-price ${screenshot.priceConfirmed ? "confirmed" : "unconfirmed"}`}
+              >
+                <i aria-hidden="true" />{" "}
+                {screenshot.priceConfirmed
+                  ? t("Price confirmed", "ဈေး အတည်ပြုပြီး")
+                  : t("Price unconfirmed", "ဈေး မအတည်ပြုရသေး")}
+              </span>
+            </>
+          ) : (
+            <>
+              {result.market.delayed && (
+                <span className="result-spot-chip delayed">
+                  <i aria-hidden="true" /> {t("DELAYED data", "DELAYED data")}
+                </span>
+              )}
+              <span className="result-spot-chip">
+                <i aria-hidden="true" /> {spot?.label ?? "Spot (adjusted)"}
+              </span>
+            </>
           )}
-          <span className="result-spot-chip">
-            <i aria-hidden="true" /> {spot?.label ?? "Spot (adjusted)"}
-          </span>
         </span>
       </header>
 
@@ -172,7 +276,8 @@ export function ScannerResultCard({
                     `${failedGates.join(" + ")} gate ကြောင့် ပယ်ချထားသည်။`,
                   )}
                 </strong>
-                {failedDataGates.length > 0 &&
+                {!screenshot &&
+                  failedDataGates.length > 0 &&
                   t(
                     ` Failed data checks: ${failedDataGates.join(", ")}.`,
                     ` မအောင်မြင်သော data check များ: ${failedDataGates.join(", ")}။`,
@@ -193,9 +298,10 @@ export function ScannerResultCard({
       <div className="result-chart-block">
         <div className="result-chart-head">
           <span>
-            XAUUSD · {timeframe} · {spot?.label ?? "Spot (adjusted)"}
+            XAUUSD · {timeframe} ·{" "}
+            {screenshot ? "Screenshot estimate" : (spot?.label ?? "Spot (adjusted)")}
           </span>
-          {spot && (
+          {spot && !screenshot && (
             <span className="result-basis">
               GC=F {money(spot.futuresClose)} · {t("basis", "basis")} {spot.basis < 0 ? "−" : "+"}
               {money(Math.abs(spot.basis))} · {t("spot", "spot")} {money(spot.spotPrice)}
@@ -211,6 +317,7 @@ export function ScannerResultCard({
             vah: result.market.vah,
             val: result.market.val,
           }}
+          profileLabels={profileLabels}
           timeframe={timeframe}
         />
         <div className="result-chart-legend">
@@ -229,13 +336,13 @@ export function ScannerResultCard({
           {result.verdict === "WAIT" && (
             <>
               <span>
-                <i className="legend-vah" aria-hidden="true" /> VAH
+                <i className="legend-vah" aria-hidden="true" /> {profileLabels.vah}
               </span>
               <span>
-                <i className="legend-poc" aria-hidden="true" /> POC
+                <i className="legend-poc" aria-hidden="true" /> {profileLabels.poc}
               </span>
               <span>
-                <i className="legend-val" aria-hidden="true" /> VAL
+                <i className="legend-val" aria-hidden="true" /> {profileLabels.val}
               </span>
             </>
           )}
@@ -260,12 +367,25 @@ export function ScannerResultCard({
           digits={2}
         />
       </div>
-      {result.verdict === "WAIT" && (
+      {screenshot && (
         <p className="result-wait-note">
           {t(
-            "No active trade levels: the CZT checklist has not issued a setup. The exact candle-close triggers for both directions are listed below.",
-            "Active trade level မရှိပါ — CZT checklist မှ setup မထုတ်ရသေးပါ။ BUY နှင့် SELL အတွက် candle ပိတ်မှု trigger အတိအကျကို အောက်တွင် ဖော်ပြထားသည်။",
+            "Screenshot estimate: levels are derived only from the visible candles and the read/confirmed price on the image. Volume, CVD order flow, news and session are not verified, and no price or volume was invented.",
+            "Screenshot ခန့်မှန်းချက် — level များကို ပုံတွင် မြင်ရသော candle များနှင့် ဖတ်/အတည်ပြုထားသော ဈေးမှသာ တွက်ထားသည်။ Volume, CVD order flow, သတင်းနှင့် session တို့ကို အတည်မပြုရသေးပါ၊ ဈေး သို့မဟုတ် volume ကို ခန့်မှန်းမထည့်ပါ။",
           )}
+        </p>
+      )}
+      {result.verdict === "WAIT" && (
+        <p className="result-wait-note">
+          {screenshot
+            ? t(
+                "No active trade levels: the screenshot estimate did not pass the verifiable CZT rules. Upload a fresh screenshot after the next candle close to try again.",
+                "Active trade level မရှိပါ — screenshot ခန့်မှန်းချက်သည် အတည်ပြုနိုင်သော CZT စည်းမျဉ်းများကို မကျော်ဖြတ်နိုင်ပါ။ နောက်ထပ် candle ပိတ်ပြီးနောက် screenshot အသစ်တင်ပါ။",
+              )
+            : t(
+                "No active trade levels: the CZT checklist has not issued a setup. The exact candle-close triggers for both directions are listed below.",
+                "Active trade level မရှိပါ — CZT checklist မှ setup မထုတ်ရသေးပါ။ BUY နှင့် SELL အတွက် candle ပိတ်မှု trigger အတိအကျကို အောက်တွင် ဖော်ပြထားသည်။",
+              )}
         </p>
       )}
       <p className="scanner-trailing-rule">
@@ -319,7 +439,17 @@ export function ScannerResultCard({
         ))}
       </div>
 
-      {result.news.event && (
+      {screenshot && (
+        <p className="screenshot-unverified">
+          <CircleAlert size={13} aria-hidden="true" />{" "}
+          {t(
+            `Not verifiable from a screenshot: ${screenshot.unverified.join(", ")}. These gates are disclosed and never treated as passed.`,
+            `Screenshot မှ အတည်မပြုနိုင်သည် — ${screenshot.unverified.join(", ")}။ ဤ gate များကို ဖော်ပြထားပြီး အောင်မြင်သည်ဟု မသတ်မှတ်ပါ။`,
+          )}
+        </p>
+      )}
+
+      {!screenshot && result.news.event && (
         <div className={`scanner-news-warning ${result.checks.newsCaution ? "caution" : ""}`}>
           <CalendarClock size={14} />
           <span>
@@ -338,7 +468,7 @@ export function ScannerResultCard({
         type="button"
         className="primary-button scanner-save-action"
         onClick={onSave}
-        disabled={isSaving || isSaved}
+        disabled={isSaving || isSaved || saveLocked}
       >
         {isSaved ? (
           <Check size={14} />
@@ -351,7 +481,19 @@ export function ScannerResultCard({
           ? t("Saved to Journal", "Journal သို့ သိမ်းပြီး")
           : isSaving
             ? t("Saving…", "သိမ်းနေသည်…")
-            : t("Save to Journal", "Journal သို့ သိမ်းရန်")}
+            : expired && screenshot
+              ? t(
+                  "Estimate expired — run a new screenshot scan",
+                  "သက်တမ်းကုန် — Screenshot scan အသစ် လုပ်ပါ",
+                )
+              : screenshot && !screenshot.priceConfirmed
+                ? t("Confirm read price to save", "Save လုပ်ရန် ဖတ်ထားသော ဈေးကို အတည်ပြုပါ")
+                : screenshot
+                  ? t(
+                      "Save Screenshot estimate to Journal",
+                      "Screenshot ခန့်မှန်းချက်ကို Journal သို့ သိမ်းရန်",
+                    )
+                  : t("Save to Journal", "Journal သို့ သိမ်းရန်")}
       </button>
     </section>
   );
@@ -397,12 +539,14 @@ function ResultZoneChart({
   verdict,
   levels,
   levelsAt,
+  profileLabels,
   timeframe,
 }: {
   candles: MarketCandle[];
   verdict: "BUY" | "SELL" | "WAIT";
   levels: { entry: number | null; stopLoss: number | null; takeProfit: number | null };
   levelsAt: { poc: number; vah: number; val: number };
+  profileLabels: { vah: string; poc: string; val: string };
   timeframe: string;
 }) {
   const { t } = useLanguage();
@@ -461,9 +605,9 @@ function ResultZoneChart({
         { label: "SL", value: levels.stopLoss!, y: stopY!, className: "sl" },
       ]
     : [
-        { label: "VAH", value: levelsAt.vah, y: yAt(levelsAt.vah), className: "vah" },
-        { label: "POC", value: levelsAt.poc, y: yAt(levelsAt.poc), className: "poc" },
-        { label: "VAL", value: levelsAt.val, y: yAt(levelsAt.val), className: "val" },
+        { label: profileLabels.vah, value: levelsAt.vah, y: yAt(levelsAt.vah), className: "vah" },
+        { label: profileLabels.poc, value: levelsAt.poc, y: yAt(levelsAt.poc), className: "poc" },
+        { label: profileLabels.val, value: levelsAt.val, y: yAt(levelsAt.val), className: "val" },
       ];
   const tagGap = 36;
   const bandTop = 16;
@@ -631,6 +775,20 @@ function checkLabel(label: string, t: (english: string, burmese: string) => stri
       return t(label, "R:R ≥ 1:3");
     case "USD news gate":
       return t(label, "USD news gate");
+    case "Image readable":
+      return t(label, "ပုံ ဖတ်နိုင်မှု");
+    case "Symbol is XAUUSD":
+      return t(label, "Symbol XAUUSD ဖြစ်မှု");
+    case "Timeframe matches":
+      return t(label, "Timeframe ကိုက်ညီမှု");
+    case "Read price confirmed":
+      return t(label, "ဖတ်ထားသော ဈေး အတည်ပြုပြီး");
+    case "Price read consistent":
+      return t(label, "ဖတ်ထားသော ဈေး ကိုက်ညီမှု");
+    case "Liquidity sweep / swing test":
+      return t(label, "Sweep / swing စမ်းသပ်မှု");
+    case "CVD bias not conflicting":
+      return t(label, "CVD bias မကွဲလွဲမှု");
     default:
       return label;
   }

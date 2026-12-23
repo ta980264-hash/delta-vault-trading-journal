@@ -180,18 +180,18 @@ describe("real-data scanner insight panels", () => {
     expect(waiting.mentorBurmese).toContain("စောင့်ရန်");
     expect(waiting.mentorBurmese).toContain("BUY");
     expect(waiting.mentorBurmese).toContain("SELL");
-    expect(waiting.panels.news.clear).toBe(true);
+    expect(waiting.panels!.news.clear).toBe(true);
   });
 
   it("keeps the response spot-adjusted end to end", () => {
     const basis = 12.5;
     const response = buildScanResponse({ basis });
     const source: MarketCandle[] = sweepCandles();
-    expect(response.spot.basis).toBe(basis);
-    expect(response.spot.label).toBe("Spot (adjusted)");
+    expect(response.spot!.basis).toBe(basis);
+    expect(response.spot!.label).toBe("Spot (adjusted)");
     expect(response.candles.at(-1)!.close).toBeCloseTo(source.at(-1)!.close - basis, 2);
     expect(response.levels.entry).toBeCloseTo(source.at(-1)!.close - basis, 2);
     expect(response.market.price).toBeCloseTo(source.at(-1)!.close - basis, 2);
-    expect(response.panels.volumeProfile.poc).toBeCloseTo(response.market.poc, 2);
+    expect(response.panels!.volumeProfile.poc).toBeCloseTo(response.market.poc, 2);
   });
 });

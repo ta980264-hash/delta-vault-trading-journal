@@ -5,6 +5,7 @@ const CACHE_TTL_MS = 1_200;
 
 const granularities: Record<ScannerTimeframe, string> = {
   "1M": "M1",
+  "3M": "M3",
   "5M": "M5",
   "15M": "M15",
   "1H": "H1",

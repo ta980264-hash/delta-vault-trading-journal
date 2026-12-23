@@ -6003,3 +6003,248 @@ html[lang="my"] .page-heading p {
     gap: 8px;
   }
 }
+
+/* ---------- Screenshot scan · AI vision estimate ---------- */
+.scanner-mode-switch button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.scanner-mode-off {
+  margin-left: 2px;
+  padding: 1px 4px;
+  border: 1px dashed var(--border);
+  border-radius: 3px;
+  color: var(--muted-foreground);
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
+  font-size: 7px;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+}
+.scanner-read-summary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 11px 12px;
+  border: 1px dashed color-mix(in oklch, var(--foreground) 24%, var(--border));
+  border-radius: 7px;
+  background: color-mix(in oklch, var(--foreground) 3%, transparent);
+}
+.scanner-read-summary > div {
+  min-width: 0;
+}
+.scanner-read-summary p {
+  margin: 6px 0 0;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  line-height: 1.55;
+}
+.scanner-read-summary label {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 150px;
+  color: var(--muted-foreground);
+  font-size: 9px;
+}
+.scanner-read-summary select {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid var(--input);
+  border-radius: 5px;
+  color: var(--foreground);
+  background: var(--background);
+  font-size: 10px;
+}
+.scanner-price-confirm {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+.scanner-price-confirm.confirmed {
+  border-color: color-mix(in oklch, var(--foreground) 34%, var(--border));
+}
+.scanner-price-confirm.expired {
+  border-style: dashed;
+}
+.scanner-price-confirm-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.scanner-price-confirm-copy h3 {
+  margin: 0;
+  color: var(--foreground);
+  font-size: 15px;
+  font-weight: 600;
+}
+.scanner-price-confirm-copy p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.scanner-price-confirm-copy p strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.scanner-price-confirm-copy small,
+.scanner-price-confirm-form small {
+  color: var(--muted-foreground);
+  font-size: 9px;
+  line-height: 1.5;
+}
+.scanner-price-confirm-copy .scanner-price-confirm-warning {
+  color: var(--foreground);
+  font-size: 10px;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, var(--foreground) 35%, transparent);
+  text-underline-offset: 3px;
+}
+.scanner-price-confirm-form {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 190px;
+}
+.scanner-price-confirm-form label {
+  color: var(--muted-foreground);
+  font-size: 9px;
+}
+.scanner-price-confirm-form > div {
+  display: flex;
+  gap: 6px;
+}
+.scanner-price-confirm-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--input);
+  border-radius: 5px;
+  outline: none;
+  color: var(--foreground);
+  background: var(--background);
+  font-family: "JetBrains Mono", "Noto Sans Myanmar", monospace;
+  font-size: 11px;
+}
+.scanner-price-confirm-form input:focus {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 20%, transparent);
+}
+.scanner-price-confirm-form input:disabled {
+  opacity: 0.6;
+}
+.scanner-price-confirm-form button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  padding: 9px 12px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.scanner-price-confirm-form button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.result-spot-chip-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.result-spot-chip.estimate {
+  border-color: var(--foreground);
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 600;
+}
+.result-spot-chip.estimate i {
+  background: var(--background);
+  box-shadow: none;
+}
+.result-spot-chip.estimate-expiry,
+.result-spot-chip.estimate-price.unconfirmed {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.result-spot-chip.estimate-expiry i,
+.result-spot-chip.estimate-price.unconfirmed i {
+  background: var(--muted-foreground);
+  box-shadow: none;
+}
+.result-spot-chip.estimate-expiry.expired {
+  border-color: var(--foreground);
+  color: var(--foreground);
+}
+.result-spot-chip.estimate-price.confirmed {
+  border-color: color-mix(in oklch, var(--foreground) 40%, var(--border));
+  background: transparent;
+}
+.scanner-result-v2.estimate {
+  border-style: solid;
+  border-color: color-mix(in oklch, var(--foreground) 26%, var(--border));
+}
+.scanner-result-v2.expired {
+  border-style: dashed;
+  border-color: color-mix(in oklch, var(--foreground) 18%, var(--border));
+}
+.scanner-result-expired-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px dashed color-mix(in oklch, var(--foreground) 26%, var(--border));
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.scanner-result-expired-banner svg {
+  flex: 0 0 auto;
+}
+.screenshot-unverified {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  font-size: 9px;
+  line-height: 1.55;
+}
+.screenshot-unverified svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+@media (max-width: 700px) {
+  .scanner-read-summary,
+  .scanner-price-confirm {
+    flex-direction: column;
+  }
+  .scanner-read-summary label,
+  .scanner-price-confirm-form {
+    width: 100%;
+    min-width: 0;
+  }
+  .result-spot-chip-group {
+    justify-content: flex-start;
+  }
+}

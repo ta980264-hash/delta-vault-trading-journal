@@ -193,9 +193,9 @@ async function fetchYahooCandles(
 }
 
 /**
- * Completed candles for the scanner. 1M/5M are chart-only and always require a live provider;
- * 15M+ use the configured live provider when available and otherwise fall back to the delayed
- * Yahoo GC=F feed, explicitly labeled as DELAYED data.
+ * Completed candles for the scanner. 1M/3M/5M are chart-only for automated scans and use the
+ * screenshot scan instead; 15M+ use the configured live provider when available and otherwise
+ * fall back to the delayed Yahoo GC=F feed, explicitly labeled as DELAYED data.
  */
 export async function fetchGoldCandles(
   timeframe: ScannerTimeframe,
@@ -203,7 +203,7 @@ export async function fetchGoldCandles(
 ): Promise<CandleFeed> {
   if (!isScannerScanTimeframe(timeframe)) {
     throw new MarketDataError(
-      "Live data required: 1M and 5M are chart-only. Scan 15M or higher using DELAYED data.",
+      "Automated scan is disabled on 1M, 3M and 5M. Use Screenshot scan or scan 15M or higher using DELAYED data.",
       "live_data_required",
     );
   }

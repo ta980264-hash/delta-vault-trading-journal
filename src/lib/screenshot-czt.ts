@@ -1,0 +1,660 @@
+import { z } from "zod";
+import {
+  frameCode,
+  timeframeSeconds,
+  type AnalysisSection,
+  type MarketCandle,
+  type ScannerScanResponse,
+  type ScannerTimeframe,
+} from "@/lib/scanner-analysis";
+
+export const SCREENSHOT_ESTIMATE_LABEL = "Screenshot estimate";
+export const SCREENSHOT_EXPIRY_CANDLES = 2;
+
+export const screenshotCandleSchema = z
+  .object({
+    open: z.number().finite().positive().max(1_000_000),
+    high: z.number().finite().positive().max(1_000_000),
+    low: z.number().finite().positive().max(1_000_000),
+    close: z.number().finite().positive().max(1_000_000),
+  })
+  .strict();
+
+export const screenshotReadSchema = z
+  .object({
+    readable: z.boolean(),
+    symbol: z.string().max(80).nullable(),
+    timeframe: z.string().max(24).nullable(),
+    price: z.number().finite().positive().max(1_000_000).nullable(),
+    candles: z.array(screenshotCandleSchema).max(80),
+    notes: z.array(z.string().max(240)).max(6).nullable(),
+  })
+  .strict();
+
+export type ScreenshotCandle = z.infer<typeof screenshotCandleSchema>;
+export type ScreenshotRead = z.infer<typeof screenshotReadSchema>;
+
+export type ScreenshotVerifiableChecks = {
+  imageReadable: boolean;
+  symbolMatches: boolean;
+  timeframeMatches: boolean;
+  priceConfirmed: boolean;
+  priceConsistent: boolean;
+  volatilityValid: boolean;
+  trigger: boolean;
+  sweep: boolean;
+  riskRewardValid: boolean;
+  cvdAligned: boolean;
+};
+
+export type ScreenshotEstimateMeta = {
+  label: typeof SCREENSHOT_ESTIMATE_LABEL;
+  requestedTimeframe: ScannerTimeframe;
+  symbol: string | null;
+  symbolMatches: boolean;
+  timeframe: ScannerTimeframe | null;
+  timeframeMatches: boolean;
+  readPrice: number | null;
+  confirmedPrice: number | null;
+  priceConfirmed: boolean;
+  expiresAt: string;
+  expiresAfterCandles: typeof SCREENSHOT_EXPIRY_CANDLES;
+  candlesRead: number;
+  issues: string[];
+  unverified: string[];
+  checks: ScreenshotVerifiableChecks;
+  read: ScreenshotRead;
+};
+
+export type ScreenshotScanResponse = ScannerScanResponse & {
+  screenshot: ScreenshotEstimateMeta;
+};
+
+const round = (value: number, digits = 2) => Number(value.toFixed(digits));
+const priceFormat = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const fmt = (value: number) => priceFormat.format(value);
+
+const TIMEFRAME_ALIASES: Record<string, ScannerTimeframe> = {
+  "1": "1M",
+  "1M": "1M",
+  M1: "1M",
+  "3": "3M",
+  "3M": "3M",
+  M3: "3M",
+  "5": "5M",
+  "5M": "5M",
+  M5: "5M",
+  "15": "15M",
+  "15M": "15M",
+  M15: "15M",
+  "60": "1H",
+  "1H": "1H",
+  H1: "1H",
+  "60M": "1H",
+  "240": "4H",
+  "4H": "4H",
+  H4: "4H",
+  D: "1D",
+  "1D": "1D",
+  "1DAY": "1D",
+  "24H": "1D",
+};
+
+export function normalizeScreenshotSymbol(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const compact = raw.toUpperCase().replace(/[^A-Z]/g, "");
+  if (!compact) return null;
+  // Accept exchange-prefixed tickers such as OANDA:XAUUSD or XAU/USD, but only XAUUSD itself.
+  if (compact.endsWith("XAUUSD") || compact === "XAUUSD") return "XAUUSD";
+  return compact.slice(0, 24);
+}
+
+export function normalizeScreenshotTimeframe(
+  raw: string | null | undefined,
+): ScannerTimeframe | null {
+  if (!raw) return null;
+  const compact = raw.toUpperCase().replace(/[^0-9A-Z]/g, "");
+  return TIMEFRAME_ALIASES[compact] ?? null;
+}
+
+/** A screenshot estimate is valid for the next two candles of the scanned timeframe. */
+export function screenshotExpiresAt(checkedAt: string | Date, timeframe: ScannerTimeframe): string {
+  const base = typeof checkedAt === "string" ? Date.parse(checkedAt) : checkedAt.getTime();
+  const start = Number.isFinite(base) ? base : Date.now();
+  return new Date(
+    start + SCREENSHOT_EXPIRY_CANDLES * timeframeSeconds[timeframe] * 1000,
+  ).toISOString();
+}
+
+export function screenshotRemainingMs(expiresAt: string, now = Date.now()): number {
+  const target = Date.parse(expiresAt);
+  return Number.isFinite(target) ? Math.max(0, target - now) : 0;
+}
+
+function averageTrueRange(candles: ScreenshotCandle[], period = 14): number {
+  const recent = candles.slice(-(period + 1));
+  let sum = 0;
+  for (let index = 1; index < recent.length; index += 1) {
+    const candle = recent[index]!;
+    const previousClose = recent[index - 1]!.close;
+    sum += Math.max(
+      candle.high - candle.low,
+      Math.abs(candle.high - previousClose),
+      Math.abs(candle.low - previousClose),
+    );
+  }
+  return recent.length > 1 ? sum / (recent.length - 1) : 0;
+}
+
+function validateCandles(
+  raw: ScreenshotCandle[],
+): { candles: ScreenshotCandle[] } | { error: string } {
+  if (raw.length < 12) {
+    return {
+      error: `Only ${raw.length} candle${raw.length === 1 ? "" : "s"} could be read; at least 12 visible candles are required for a CZT structure check.`,
+    };
+  }
+  const candles = raw.slice(-48);
+  for (const candle of candles) {
+    if (
+      ![candle.open, candle.high, candle.low, candle.close].every(
+        (value) => Number.isFinite(value) && value > 0,
+      )
+    ) {
+      return { error: "Candles read from the screenshot contain invalid prices." };
+    }
+    if (
+      candle.high < Math.max(candle.open, candle.close) ||
+      candle.low > Math.min(candle.open, candle.close)
+    ) {
+      return {
+        error:
+          "Candles read from the screenshot are inconsistent: wicks do not enclose the candle body.",
+      };
+    }
+    if (candle.high <= candle.low) {
+      return { error: "Candles read from the screenshot have no visible range." };
+    }
+    if (candle.low < 200 || candle.high > 20_000) {
+      return {
+        error:
+          "Candle prices are outside the plausible XAUUSD range, so the image cannot be trusted.",
+      };
+    }
+  }
+  return { candles };
+}
+
+export function evaluateScreenshotCzt(input: {
+  read: ScreenshotRead;
+  requestedTimeframe: ScannerTimeframe;
+  now?: Date;
+  cvdBias?: "bullish" | "bearish" | "neutral";
+  confirmedPrice?: number | null;
+}): ScreenshotScanResponse {
+  const now = input.now ?? new Date();
+  const checkedAt = now.toISOString();
+  const timeframe = input.requestedTimeframe;
+  const read = input.read;
+  const notes = (read.notes ?? []).slice(0, 6);
+  const symbol = normalizeScreenshotSymbol(read.symbol);
+  const readTimeframe = normalizeScreenshotTimeframe(read.timeframe);
+  const symbolMatches = symbol === "XAUUSD";
+  const timeframeMatches = readTimeframe === timeframe;
+  const confirmedPrice =
+    typeof input.confirmedPrice === "number" &&
+    Number.isFinite(input.confirmedPrice) &&
+    input.confirmedPrice > 0
+      ? input.confirmedPrice
+      : null;
+  const priceConfirmed = confirmedPrice !== null;
+  const expiresAt = screenshotExpiresAt(now, timeframe);
+  const unverified = [
+    "Exchange volume and volume-delta pressure",
+    "CVD / L2 order flow",
+    "Live USD news calendar",
+    "Real-time session liquidity",
+  ];
+
+  const baseChecks: ScreenshotVerifiableChecks = {
+    imageReadable: read.readable,
+    symbolMatches,
+    timeframeMatches,
+    priceConfirmed,
+    priceConsistent: false,
+    volatilityValid: false,
+    trigger: false,
+    sweep: false,
+    riskRewardValid: false,
+    cvdAligned: true,
+  };
+
+  const candleResult = validateCandles(read.candles);
+  const candles = "candles" in candleResult ? candleResult.candles : [];
+  const metaCandlesRead = read.candles.length;
+
+  const issues: string[] = [];
+  if (!read.readable) {
+    issues.push("The image could not be read confidently as a TradingView candlestick chart.");
+  }
+  if (!symbolMatches) {
+    issues.push(
+      symbol
+        ? `The screenshot shows ${symbol}, not XAUUSD.`
+        : "The symbol could not be read from the screenshot header, so XAUUSD is not verified.",
+    );
+  }
+  if (!timeframeMatches) {
+    issues.push(
+      readTimeframe
+        ? `The screenshot timeframe is ${readTimeframe}, which does not match the selected ${timeframe} page.`
+        : `The timeframe could not be read from the screenshot, so it cannot be matched to ${timeframe}.`,
+    );
+  }
+  if ("error" in candleResult) issues.push(candleResult.error);
+
+  let atr = 0;
+  let atrPercent = 0;
+  const last: ScreenshotCandle | null = candles.at(-1) ?? null;
+  if (last && candles.length >= 12) {
+    atr = averageTrueRange(candles);
+    atrPercent = last.close > 0 ? (atr / last.close) * 100 : 0;
+  }
+
+  const hasReadPrice = read.price !== null && read.price > 0;
+  if (!hasReadPrice && confirmedPrice === null) {
+    issues.push("The latest price could not be read from the price axis. No price was assumed.");
+  }
+  if (last && candles.length >= 12) {
+    const atrFloor = Math.max(atr, last.close * 0.0004);
+    let priceIssue = false;
+    if (hasReadPrice) {
+      const tolerance = Math.max(atrFloor * 2.5, last.close * 0.0015);
+      if (Math.abs(read.price! - last.close) > tolerance) {
+        priceIssue = true;
+        issues.push(
+          `The AI-read price ${fmt(read.price!)} does not match the latest visible candle close ${fmt(last.close)}; the read is inconsistent, so no signal is issued.`,
+        );
+      } else if (atr > 0) {
+        baseChecks.priceConsistent = true;
+      }
+    }
+    if (confirmedPrice !== null) {
+      const visibleLow = Math.min(...candles.map((candle) => candle.low));
+      const visibleHigh = Math.max(...candles.map((candle) => candle.high));
+      const confirmedTolerance = Math.max(confirmedPrice * 0.0015, atrFloor);
+      if (
+        confirmedPrice < visibleLow - confirmedTolerance ||
+        confirmedPrice > visibleHigh + confirmedTolerance
+      ) {
+        issues.push(
+          `The confirmed price ${fmt(confirmedPrice)} is outside the price range visible in the screenshot (${fmt(visibleLow)} – ${fmt(visibleHigh)}).`,
+        );
+      } else if (!priceIssue && atr > 0) {
+        baseChecks.priceConsistent = true;
+      }
+    }
+  }
+  const volatilityValid = atr > 0 && atrPercent >= 0.015 && atrPercent <= 1.25;
+  baseChecks.volatilityValid = volatilityValid;
+
+  const prior =
+    candles.length >= 16
+      ? candles.slice(-25, -3)
+      : candles.slice(0, Math.max(1, candles.length - 3));
+  const swingHigh = prior.length ? Math.max(...prior.map((candle) => candle.high)) : 0;
+  const swingLow = prior.length ? Math.min(...prior.map((candle) => candle.low)) : 0;
+
+  let sweepDown = false;
+  let sweepUp = false;
+  let bullishRejection = false;
+  let bearishRejection = false;
+  let bullishBreakout = false;
+  let bearishBreakout = false;
+  let touchedSupport = false;
+  let touchedResistance = false;
+  let bullishTrigger = false;
+  let bearishTrigger = false;
+  let closeLocation = 0;
+  if (last && atr > 0 && prior.length) {
+    const lastRange = Math.max(last.high - last.low, 0.0001);
+    const body = Math.abs(last.close - last.open);
+    const lowerWick = Math.min(last.open, last.close) - last.low;
+    const upperWick = last.high - Math.max(last.open, last.close);
+    closeLocation = (last.close - last.low) / lastRange;
+    sweepDown = last.low < swingLow && last.close > swingLow;
+    sweepUp = last.high > swingHigh && last.close < swingHigh;
+    bullishRejection =
+      last.close > last.open &&
+      lowerWick >= Math.max(body * 1.1, atr * 0.12) &&
+      closeLocation >= 0.62;
+    bearishRejection =
+      last.close < last.open &&
+      upperWick >= Math.max(body * 1.1, atr * 0.12) &&
+      closeLocation <= 0.38;
+    touchedSupport = Math.abs(last.low - swingLow) <= atr * 0.35 || sweepDown;
+    touchedResistance = Math.abs(last.high - swingHigh) <= atr * 0.35 || sweepUp;
+    bullishBreakout = last.close > swingHigh && last.open <= swingHigh && body >= atr * 0.5;
+    bearishBreakout = last.close < swingLow && last.open >= swingLow && body >= atr * 0.5;
+    bullishTrigger = (bullishRejection && (sweepDown || touchedSupport)) || bullishBreakout;
+    bearishTrigger = (bearishRejection && (sweepUp || touchedResistance)) || bearishBreakout;
+  }
+  const ambiguous = bullishTrigger && bearishTrigger;
+  const candidate: "BUY" | "SELL" | "WAIT" = ambiguous
+    ? "WAIT"
+    : bullishTrigger
+      ? "BUY"
+      : bearishTrigger
+        ? "SELL"
+        : "WAIT";
+  const levelReaction =
+    (bullishRejection && (sweepDown || touchedSupport)) ||
+    (bearishRejection && (sweepUp || touchedResistance)) ||
+    bullishBreakout ||
+    bearishBreakout;
+  baseChecks.trigger = candidate !== "WAIT";
+  baseChecks.sweep = sweepDown || sweepUp || touchedSupport || touchedResistance;
+
+  let entry: number | null = null;
+  let stopLoss: number | null = null;
+  let takeProfit: number | null = null;
+  let riskReward: number | null = null;
+  let breakevenAt: number | null = null;
+  let geometryBlock: string | null = null;
+  const entryPrice = confirmedPrice ?? read.price;
+  if (candidate !== "WAIT" && last && entryPrice !== null && atr > 0) {
+    if (candidate === "BUY") {
+      const invalidation = Math.min(last.low, swingLow);
+      const stop = invalidation - atr * 0.25;
+      const risk = entryPrice - stop;
+      if (risk <= 0) {
+        geometryBlock =
+          "The read/confirmed price is not above the visible bullish invalidation level, so no BUY plan can be defined.";
+      } else if (risk > atr * 4) {
+        geometryBlock =
+          "The stop distance implied by the visible structure is wider than 4× the screenshot ATR; wait for a cleaner entry.";
+      } else {
+        entry = entryPrice;
+        stopLoss = stop;
+        takeProfit = entryPrice + risk * 3;
+        riskReward = 3;
+        breakevenAt = entryPrice + risk;
+      }
+    } else {
+      const invalidation = Math.max(last.high, swingHigh);
+      const stop = invalidation + atr * 0.25;
+      const risk = stop - entryPrice;
+      if (risk <= 0) {
+        geometryBlock =
+          "The read/confirmed price is not below the visible bearish invalidation level, so no SELL plan can be defined.";
+      } else if (risk > atr * 4) {
+        geometryBlock =
+          "The stop distance implied by the visible structure is wider than 4× the screenshot ATR; wait for a cleaner entry.";
+      } else {
+        entry = entryPrice;
+        stopLoss = stop;
+        takeProfit = entryPrice - risk * 3;
+        riskReward = 3;
+        breakevenAt = entryPrice - risk;
+      }
+    }
+  }
+  if (entry !== null && stopLoss !== null && takeProfit !== null && riskReward !== null) {
+    const directional =
+      (stopLoss < entry && takeProfit > entry) || (stopLoss > entry && takeProfit < entry);
+    baseChecks.riskRewardValid = directional && riskReward >= 3;
+  }
+  const cvdBias = input.cvdBias && input.cvdBias !== "neutral" ? input.cvdBias : null;
+  const direction = candidate !== "WAIT" ? candidate : null;
+  baseChecks.cvdAligned = !cvdBias || !direction || cvdBias.toUpperCase() === direction;
+
+  if (volatilityValid === false && candles.length >= 12 && atr > 0) {
+    issues.push(
+      `ATR ${fmt(atr)} (${atrPercent.toFixed(3)}% of price) is outside the scanner's operating range.`,
+    );
+  }
+  if (
+    !ambiguous &&
+    levelReaction === false &&
+    candles.length >= 12 &&
+    atr > 0 &&
+    issues.length === 0
+  ) {
+    issues.push(
+      "No confirmed liquidity sweep, rejection or breakout is visible on the latest candle at the prior swing level.",
+    );
+  }
+  if (ambiguous) {
+    issues.push(
+      "The latest candle shows conflicting bullish and bearish signals, so the image is ambiguous.",
+    );
+  }
+  if (!baseChecks.cvdAligned && cvdBias) {
+    issues.push(
+      `The selected CVD bias (${cvdBias}) conflicts with the visible ${candidate} structure.`,
+    );
+  }
+  if (geometryBlock) issues.push(geometryBlock);
+  if (priceConfirmed === false && issues.length === 0) {
+    // Confirmation is requested in the UI; it does not block a read, but it is never shown as passed.
+  }
+
+  const actionable = issues.length === 0 && baseChecks.riskRewardValid && baseChecks.trigger;
+  const verdict: "BUY" | "SELL" | "WAIT" = actionable ? (candidate as "BUY" | "SELL") : "WAIT";
+
+  const confidenceGates = [
+    baseChecks.imageReadable,
+    baseChecks.symbolMatches,
+    baseChecks.timeframeMatches,
+    baseChecks.priceConsistent,
+    baseChecks.priceConfirmed,
+    baseChecks.volatilityValid,
+    baseChecks.trigger,
+    baseChecks.sweep,
+    baseChecks.riskRewardValid,
+    baseChecks.cvdAligned,
+  ];
+  let confidence = Math.round(
+    (confidenceGates.filter(Boolean).length / confidenceGates.length) * 100,
+  );
+  if (!read.readable) confidence = 0;
+  else if (!symbolMatches || !timeframeMatches) confidence = Math.min(confidence, 10);
+  else if (!actionable) confidence = Math.min(confidence, 40);
+
+  const finalLevels =
+    verdict === "WAIT"
+      ? { entry: null, stopLoss: null, takeProfit: null, riskReward: null }
+      : {
+          entry: entry === null ? null : round(entry, 2),
+          stopLoss: stopLoss === null ? null : round(stopLoss, 2),
+          takeProfit: takeProfit === null ? null : round(takeProfit, 2),
+          riskReward,
+        };
+
+  const blockingReasons = [...issues];
+  if (verdict === "WAIT" && blockingReasons.length === 0) {
+    blockingReasons.push("The verifiable screenshot CZT rules did not produce a confirmed setup.");
+  }
+  const reason =
+    verdict === "WAIT"
+      ? (blockingReasons[0] ??
+        "WAIT — the screenshot estimate did not pass the verifiable CZT rules.")
+      : `${verdict} screenshot CZT setup: visible liquidity reaction with 1:${finalLevels.riskReward} risk geometry. Volume, CVD order flow and news are not verified from the image.`;
+
+  const priceNote =
+    confirmedPrice !== null
+      ? `confirmed price ${fmt(confirmedPrice)}`
+      : read.price !== null
+        ? `AI-read price ${fmt(read.price)} awaiting your confirmation`
+        : "no price read";
+  const conditionReason = last
+    ? `Screenshot read (${symbol ?? "symbol unreadable"} · ${readTimeframe ?? "timeframe unreadable"}): ${candles.length} visible candles, ${priceNote}; ATR ${fmt(atr)} (${atrPercent.toFixed(3)}% of price).`
+    : `Screenshot read failed: ${blockingReasons[0] ?? "the image could not be interpreted."}`;
+  const zoneReason = last
+    ? `Visible prior swing high ${fmt(swingHigh)} / swing low ${fmt(swingLow)}; latest candle ${fmt(last.low)} – ${fmt(last.high)}. No volume profile, POC/VAH/VAL or order-flow data is inferred from a screenshot.`
+    : "No visible price levels could be mapped from the screenshot.";
+  const triggerReason = ambiguous
+    ? "Trigger failed: the latest candle shows conflicting directional signals."
+    : bullishBreakout
+      ? `Visible bullish close broke the prior swing high ${fmt(swingHigh)}.`
+      : bearishBreakout
+        ? `Visible bearish close broke the prior swing low ${fmt(swingLow)}.`
+        : bullishRejection && (sweepDown || touchedSupport)
+          ? `Visible bullish rejection candle closed at ${Math.round(closeLocation * 100)}% of its range${sweepDown ? " after sweeping the prior low" : " at the prior swing low"}.`
+          : bearishRejection && (sweepUp || touchedResistance)
+            ? `Visible bearish rejection candle closed at ${Math.round((1 - closeLocation) * 100)}% of its range${sweepUp ? " after sweeping the prior high" : " at the prior swing high"}.`
+            : "Trigger failed: no candle-close rejection or breakout is visible at the prior swing level.";
+  const macroReason =
+    "Not verified from a screenshot: live USD news calendar, real-time session and exchange volume/CVD. These gates are disclosed, not assumed.";
+
+  const visibleLow = candles.length ? Math.min(...candles.map((candle) => candle.low)) : 0;
+  const visibleHigh = candles.length ? Math.max(...candles.map((candle) => candle.high)) : 0;
+  const marketPrice = confirmedPrice ?? read.price ?? last?.close ?? 0;
+
+  const timeframeSecondsValue = timeframeSeconds[timeframe];
+  const lastTime = Math.floor(now.getTime() / 1000);
+  const chartCandles: MarketCandle[] = candles.map((candle, index) => ({
+    time: lastTime - (candles.length - 1 - index) * timeframeSecondsValue,
+    open: round(candle.open, 3),
+    high: round(candle.high, 3),
+    low: round(candle.low, 3),
+    close: round(candle.close, 3),
+    // A screenshot never shows reliable volume, so none is invented.
+    volume: 0,
+  }));
+
+  const sectionReadText = `${symbol ?? "Symbol unreadable"} · ${readTimeframe ?? "timeframe unreadable"} · ${candles.length} candles visible · ${priceNote}. Notes: ${notes.length ? notes.join("; ") : "none"}.`;
+  const sectionLevelsText = last
+    ? `Prior swing high ${fmt(swingHigh)} / low ${fmt(swingLow)}; latest candle ${fmt(last.low)}–${fmt(last.high)}; visible range ${fmt(visibleLow)}–${fmt(visibleHigh)}.`
+    : "No price levels were mapped.";
+  const sectionStructureText = `${triggerReason} Plan: ${verdict === "WAIT" ? "no active entry while the verdict is WAIT." : `Entry ${fmt(finalLevels.entry ?? 0)}, SL ${fmt(finalLevels.stopLoss ?? 0)}, TP ${fmt(finalLevels.takeProfit ?? 0)} — 1:${finalLevels.riskReward}, derived only from visible structure and the ${priceConfirmed ? "confirmed" : "AI-read"} price.`}`;
+  const sectionUnverifiedText =
+    "Volume, volume-delta, CVD order flow, live USD news and real-time session cannot be verified from a screenshot. They are not treated as passed gates, and no volume or price is invented.";
+
+  const analysisSections: AnalysisSection[] = [
+    {
+      key: "trend",
+      title: "Screenshot read",
+      text: sectionReadText,
+      titleMy: "Screenshot ဖတ်ချက်",
+      textMy: `${symbol ?? "Symbol မဖတ်နိုင်"} · ${readTimeframe ?? "timeframe မဖတ်နိုင်"} · candle ${candles.length} ခု မြင်ရသည် · ${priceNote}။`,
+    },
+    {
+      key: "keyLevels",
+      title: "Visible levels",
+      text: sectionLevelsText,
+      titleMy: "မြင်နိုင်သော Level များ",
+      textMy: last
+        ? `ယခင် swing high ${fmt(swingHigh)} / low ${fmt(swingLow)}၊ နောက်ဆုံး candle ${fmt(last.low)}–${fmt(last.high)}။`
+        : "Level များ မဖတ်နိုင်ပါ။",
+    },
+    {
+      key: "liquidity",
+      title: "CZT structure",
+      text: sectionStructureText,
+      titleMy: "CZT ဖွဲ့စည်းပုံ",
+      textMy: `${triggerReason} ${verdict === "WAIT" ? "WAIT ဖြစ်နေသဖြင့် Entry မရှိပါ။" : `Entry ${fmt(finalLevels.entry ?? 0)}၊ SL ${fmt(finalLevels.stopLoss ?? 0)}၊ TP ${fmt(finalLevels.takeProfit ?? 0)} (1:${finalLevels.riskReward}) — မြင်ရသော structure မှသာ တွက်ထားသည်။`}`,
+    },
+    {
+      key: "volume",
+      title: "Not verifiable",
+      text: sectionUnverifiedText,
+      titleMy: "အတည်ပြုမရနိုင်သည်",
+      textMy:
+        "Volume၊ CVD order flow၊ သတင်းနှင့် session ကို screenshot မှ အတည်မပြုနိုင်ပါ။ ထို့ကြောင့် အောင်မြင်သော gate များအဖြစ် မသတ်မှတ်ပါ၊ volume သို့မဟုတ် ဈေးကို ခန့်မှန်းမထည့်ပါ။",
+    },
+  ];
+
+  const mentorNote =
+    verdict === "WAIT"
+      ? "Protect capital first: this screenshot estimate failed a verifiable CZT rule or could not be read confidently. Upload a fresh screenshot after the next candle closes. This is not a prediction."
+      : `Screenshot estimate only: price was read by AI vision${priceConfirmed ? " and confirmed by you" : " and is still awaiting your confirmation"}. Keep risk at the planned stop; the target is 3R. Expires after 2 × ${timeframe} candles. This is a rules-based checklist, not a prediction.`;
+  const mentorBurmese =
+    verdict === "WAIT"
+      ? `WAIT — screenshot ခန့်မှန်းချက်သည် အတည်ပြုနိုင်သော CZT စည်းမျဉ်း မအောင်မြင်ခြင်း သို့မဟုတ် ပုံကို ရှင်းရှင်းလင်းလင်း မဖတ်နိုင်ခြင်းကြောင့် စောင့်ရန်ဖြစ်သည်။ နောက်ထပ် candle ပိတ်ပြီးနောက် screenshot အသစ်တင်ပါ။ ဤသည်မှာ ခန့်မှန်းချက်မဟုတ်ပါ။`
+      : `${verdict} — Screenshot ခန့်မှန်းချက်သာဖြစ်သည်။ Entry ${fmt(finalLevels.entry ?? 0)}၊ SL ${fmt(finalLevels.stopLoss ?? 0)}၊ TP ${fmt(finalLevels.takeProfit ?? 0)} (R:R 1:${finalLevels.riskReward})။ ဈေးကို AI vision မှ ဖတ်ပြီး${priceConfirmed ? " သင်အတည်ပြုထားသည်" : " သင့်အတည်ပြုချက် စောင့်နေသည်"}။ ${timeframe} candle ၂ ခုအတွင်းသာ သက်တမ်းရှိသည်။ စည်းမျဉ်းအတိုင်းသာ ဝင်ပါ၊ အာမခံချက် မဟုတ်ပါ။`;
+
+  return {
+    verdict,
+    confidence,
+    reason,
+    blockingReasons,
+    mentorNote,
+    checkedAt,
+    reasoning: {
+      condition: conditionReason,
+      zone: zoneReason,
+      trigger: triggerReason,
+      macro: macroReason,
+    },
+    execution: {
+      breakevenAt: breakevenAt === null ? null : round(breakevenAt, 2),
+      trailRule:
+        "At +1R, move SL to breakeven; at +2R, trail behind the last confirmed structure only after a candle close.",
+    },
+    context: {
+      requestedTimeframe: timeframe,
+      requestedSession: null,
+      activeSession: "Screenshot (not verified)",
+      cvdBias: input.cvdBias ?? null,
+    },
+    market: {
+      price: round(marketPrice, 2),
+      source:
+        "TradingView screenshot · AI vision read · Screenshot estimate (price-only, no volume)",
+      candleAt: checkedAt,
+      timeframe: frameCode[timeframe],
+      atr: round(atr, 2),
+      atrPercent: round(atrPercent, 3),
+      poc: round((visibleHigh + visibleLow) / 2, 2),
+      vah: round(visibleHigh, 2),
+      val: round(visibleLow, 2),
+      lvn: null,
+      swingHigh: round(swingHigh, 2),
+      swingLow: round(swingLow, 2),
+      cvdProxy: 0,
+      volumeDeltaProxy: 0,
+      stale: false,
+      delayed: false,
+    },
+    checks: {
+      sessionOpen: false,
+      dataFresh: read.readable,
+      volatilityValid,
+      trigger: baseChecks.trigger,
+      sweep: baseChecks.sweep,
+      volumeAligned: false,
+      cvdAligned: baseChecks.cvdAligned,
+      riskRewardValid: baseChecks.riskRewardValid,
+      newsClear: false,
+      newsCaution: false,
+    },
+    levels: finalLevels,
+    news: { fetchedAt: checkedAt, stale: false, event: null },
+    mode: "screenshot",
+    candles: chartCandles,
+    analysisSections,
+    mentorBurmese,
+    screenshot: {
+      label: SCREENSHOT_ESTIMATE_LABEL,
+      requestedTimeframe: timeframe,
+      symbol,
+      symbolMatches,
+      timeframe: readTimeframe,
+      timeframeMatches,
+      readPrice: read.price,
+      confirmedPrice,
+      priceConfirmed,
+      expiresAt,
+      expiresAfterCandles: SCREENSHOT_EXPIRY_CANDLES,
+      candlesRead: metaCandlesRead,
+      issues: blockingReasons,
+      unverified,
+      checks: baseChecks,
+      read,
+    },
+  };
+}

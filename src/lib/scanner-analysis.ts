@@ -20,11 +20,12 @@ export type ScannerPlan = {
   takeProfit: number;
 };
 
-export type ScannerTimeframe = "1M" | "5M" | "15M" | "1H" | "4H" | "1D";
-export type EngineTimeframe = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
+export type ScannerTimeframe = "1M" | "3M" | "5M" | "15M" | "1H" | "4H" | "1D";
+export type EngineTimeframe = "1m" | "3m" | "5m" | "15m" | "1h" | "4h" | "1d";
 
 export const SCANNER_TIMEFRAMES: readonly ScannerTimeframe[] = [
   "1M",
+  "3M",
   "5M",
   "15M",
   "1H",
@@ -32,7 +33,11 @@ export const SCANNER_TIMEFRAMES: readonly ScannerTimeframe[] = [
   "1D",
 ];
 
+// Automated scans stay disabled on 1M, 3M and 5M (chart-only without a live feed).
 export const SCANNER_SCAN_TIMEFRAMES: readonly ScannerTimeframe[] = ["15M", "1H", "4H", "1D"];
+
+// Screenshot scan is available on every chart timeframe, including 1M, 3M and 5M.
+export const SCANNER_SCREENSHOT_TIMEFRAMES: readonly ScannerTimeframe[] = SCANNER_TIMEFRAMES;
 
 export function isScannerScanTimeframe(value: unknown): value is ScannerTimeframe {
   return (
@@ -40,8 +45,16 @@ export function isScannerScanTimeframe(value: unknown): value is ScannerTimefram
   );
 }
 
+export function isScreenshotTimeframe(value: unknown): value is ScannerTimeframe {
+  return (
+    typeof value === "string" &&
+    (SCANNER_SCREENSHOT_TIMEFRAMES as readonly string[]).includes(value)
+  );
+}
+
 export const timeframeSeconds: Record<ScannerTimeframe, number> = {
   "1M": 60,
+  "3M": 180,
   "5M": 300,
   "15M": 900,
   "1H": 3600,
@@ -51,6 +64,7 @@ export const timeframeSeconds: Record<ScannerTimeframe, number> = {
 
 export const intervalSeconds: Record<EngineTimeframe, number> = {
   "1m": 60,
+  "3m": 180,
   "5m": 300,
   "15m": 900,
   "1h": 3600,
@@ -60,6 +74,7 @@ export const intervalSeconds: Record<EngineTimeframe, number> = {
 
 export const frameCode: Record<ScannerTimeframe, EngineTimeframe> = {
   "1M": "1m",
+  "3M": "3m",
   "5M": "5m",
   "15M": "15m",
   "1H": "1h",
@@ -84,6 +99,7 @@ const hour = 60 * minute;
 // around the next few minutes, while a 1D scan keeps a full session clear.
 export const newsGateWindows: Record<ScannerTimeframe, NewsGateWindow> = {
   "1M": { blockBeforeMs: 5 * minute, cautionMs: 10 * minute, monitorMs: 30 * minute },
+  "3M": { blockBeforeMs: 10 * minute, cautionMs: 20 * minute, monitorMs: hour },
   "5M": { blockBeforeMs: 10 * minute, cautionMs: 20 * minute, monitorMs: hour },
   "15M": { blockBeforeMs: 15 * minute, cautionMs: 30 * minute, monitorMs: hour },
   "1H": { blockBeforeMs: 30 * minute, cautionMs: hour, monitorMs: 3 * hour },
@@ -676,10 +692,10 @@ export type ScannerInsights = {
 };
 
 export type ScannerScanResponse = ScannerAnalysis &
-  ScannerInsights & {
+  Partial<ScannerInsights> & {
     mode: "automated" | "screenshot";
     attemptId?: string;
-    spot: SpotMeta;
+    spot?: SpotMeta;
     candles: MarketCandle[];
   };
 

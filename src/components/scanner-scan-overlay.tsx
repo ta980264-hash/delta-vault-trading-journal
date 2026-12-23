@@ -127,7 +127,7 @@ export function ScannerScanOverlay({
           "News gate စစ်ဆေးမှု",
         ]
       : [...PANEL_STEPS];
-    if (!data)
+    if (!data || !data.panels)
       return steps.map((title, index) => ({
         key: `pending-${index}`,
         title,
@@ -246,8 +246,8 @@ export function ScannerScanOverlay({
       : stage === "candles"
         ? data && lastCandle
           ? t(
-              `Drawing ${timeframe} candles · ${data.spot.label} ${fmt(lastCandle.close)}`,
-              `${timeframe} candle များ ရေးဆွဲနေသည် · ${data.spot.label} ${fmt(lastCandle.close)}`,
+              `Drawing ${timeframe} candles · ${data.spot?.label ?? "Spot (adjusted)"} ${fmt(lastCandle.close)}`,
+              `${timeframe} candle များ ရေးဆွဲနေသည် · ${data.spot?.label ?? "Spot (adjusted)"} ${fmt(lastCandle.close)}`,
             )
           : t(
               `Fetching ${timeframe} XAUUSD candles, spot quote and news gate · DELAYED data`,
@@ -260,10 +260,11 @@ export function ScannerScanOverlay({
               "Verdict နှင့် level များကို စုစည်းနေသည်",
             );
 
-  const spotLine = data
-    ? data.spot.adjusted
-      ? `${data.spot.label} ${fmt(data.spot.spotPrice)} · basis ${fmt(data.spot.basis)} · ${t("DELAYED data", "DELAYED data")}`
-      : `${data.spot.label} ${fmt(data.spot.spotPrice)}`
+  const spot = data?.spot;
+  const spotLine = spot
+    ? spot.adjusted
+      ? `${spot.label} ${fmt(spot.spotPrice)} · basis ${fmt(spot.basis)} · ${t("DELAYED data", "DELAYED data")}`
+      : `${spot.label} ${fmt(spot.spotPrice)}`
     : t("Waiting for OHLCV data", "OHLCV data ကို စောင့်နေသည်");
 
   return (
@@ -321,7 +322,7 @@ export function ScannerScanOverlay({
                   {timeframe} · XAUUSD ·{" "}
                   {data?.market.delayed
                     ? t("DELAYED data · GC=F → SPOT", "DELAYED data · GC=F → SPOT")
-                    : data?.spot.adjusted
+                    : data?.spot?.adjusted
                       ? "GC=F → SPOT"
                       : "LIVE SPOT"}
                 </span>

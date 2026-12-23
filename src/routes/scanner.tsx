@@ -89,7 +89,10 @@ function ScannerContent() {
         )}
         action={
           <span className={`live-label ${scanAvailable ? "delayed-label" : "chart-only-label"}`}>
-            <i /> {scanAvailable ? t("DELAYED data", "DELAYED data") : t("CHART ONLY", "CHART သာ")}
+            <i />{" "}
+            {scanAvailable
+              ? t("DELAYED data", "DELAYED data")
+              : t("SCREENSHOT SCAN", "SCREENSHOT SCAN")}
           </span>
         }
       />
@@ -116,11 +119,14 @@ function ScannerContent() {
                       `${period} chart and delayed-data scanner`,
                       `${period} chart နှင့် နောက်ကျ data ဖြင့် scan`,
                     )
-                  : t(`${period} chart only`, `${period} chart သာ`)
+                  : t(
+                      `${period} chart and screenshot scan`,
+                      `${period} chart နှင့် screenshot scan`,
+                    )
               }
             >
               <span>{period}</span>
-              <small>{canScan ? t("SCAN", "SCAN") : t("CHART", "CHART")}</small>
+              <small>{canScan ? t("SCAN", "SCAN") : t("SHOT", "SHOT")}</small>
             </Link>
           );
         })}
@@ -135,7 +141,9 @@ function ScannerContent() {
           </div>
           <span className={`market-source data-badge ${scanAvailable ? "delayed" : "chart-only"}`}>
             <i aria-hidden="true" />
-            {scanAvailable ? t("DELAYED data", "DELAYED data") : t("CHART ONLY", "CHART သာ")}
+            {scanAvailable
+              ? t("DELAYED data", "DELAYED data")
+              : t("SCREENSHOT SCAN", "SCREENSHOT SCAN")}
           </span>
         </div>
         <div className="market-price-row">
@@ -174,8 +182,8 @@ function ScannerContent() {
           </span>
           <span className="muted">
             {t(
-              "The free TradingView Advanced Chart stays visible without a subscription. The scanner runs on 15M and higher using spot-adjusted Yahoo Finance GC=F candles marked DELAYED data. 1M and 5M are chart-only; scanning them needs live data.",
-              "အခမဲ့ TradingView Advanced Chart ကို subscription မလိုဘဲ ကြည့်နိုင်သည်။ Scanner သည် 15M နှင့် အထက်ကို spot-adjusted Yahoo Finance GC=F candle များဖြင့် DELAYED data အဖြစ် စစ်ဆေးသည်။ 1M နှင့် 5M သည် chart သာဖြစ်ပြီး scan လုပ်ရန် live data လိုအပ်သည်။",
+              "The free TradingView Advanced Chart stays visible without a subscription. Automated scans run on 15M and higher using spot-adjusted Yahoo Finance GC=F candles marked DELAYED data. Automated scan stays disabled on 1M, 3M and 5M — use Screenshot scan there: upload a fresh TradingView screenshot for a Screenshot estimate that expires after 2 candles.",
+              "အခမဲ့ TradingView Advanced Chart ကို subscription မလိုဘဲ ကြည့်နိုင်သည်။ အလိုအလျောက် scan များသည် 15M နှင့် အထက်ကို spot-adjusted Yahoo Finance GC=F candle များဖြင့် DELAYED data အဖြစ် စစ်ဆေးသည်။ 1M, 3M နှင့် 5M တွင် အလိုအလျောက် scan ပိတ်ထားသည် — ထိုနေရာများတွင် Screenshot scan ကို သုံးပါ — TradingView screenshot အသစ်တင်ပြီး candle ၂ ခုအတွင်း သက်တမ်းရှိသော Screenshot ခန့်မှန်းချက်ကို ရယူပါ။",
             )}
           </span>
         </div>

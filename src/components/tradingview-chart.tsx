@@ -7,6 +7,7 @@ const TRADINGVIEW_EMBED =
 
 const TRADINGVIEW_INTERVALS: Record<ScannerTimeframe, string> = {
   "1M": "1",
+  "3M": "3",
   "5M": "5",
   "15M": "15",
   "1H": "60",
