@@ -32,6 +32,14 @@ export const SCANNER_TIMEFRAMES: readonly ScannerTimeframe[] = [
   "1D",
 ];
 
+export const SCANNER_SCAN_TIMEFRAMES: readonly ScannerTimeframe[] = ["15M", "1H", "4H", "1D"];
+
+export function isScannerScanTimeframe(value: unknown): value is ScannerTimeframe {
+  return (
+    typeof value === "string" && (SCANNER_SCAN_TIMEFRAMES as readonly string[]).includes(value)
+  );
+}
+
 export const timeframeSeconds: Record<ScannerTimeframe, number> = {
   "1M": 60,
   "5M": 300,
@@ -89,6 +97,8 @@ export function newsGateWindow(timeframe: ScannerTimeframe): NewsGateWindow {
 
 export function freshnessLimitSeconds(timeframe: ScannerTimeframe): number {
   const interval = timeframeSeconds[timeframe];
+  // The latest completed daily candle can legitimately be Friday's until Tuesday's close.
+  if (timeframe === "1D") return interval * 4 + 3600;
   return Math.max(interval * 2 + 30, 150);
 }
 
@@ -276,8 +286,8 @@ export function analyzeCzt(input: {
   const engineTimeframe = frameCode[input.timeframe];
   const currentTime = Math.floor(now.getTime() / 1000);
   const candleAge = currentTime - last.time;
-  const dataFresh =
-    candleAge >= -120 && candleAge <= freshnessLimitSeconds(input.timeframe) && !input.delayed;
+  // Delayed 15M+ feeds are valid scanner input; freshness is enforced by candle age instead.
+  const dataFresh = candleAge >= -120 && candleAge <= freshnessLimitSeconds(input.timeframe);
   const atr = averageTrueRange(candles);
   const atrPercent = last.close > 0 ? (atr / last.close) * 100 : 0;
   const volatilityValid = atrPercent >= 0.015 && atrPercent <= 1.25;
@@ -398,9 +408,7 @@ export function analyzeCzt(input: {
   }
   if (!dataFresh)
     blockingReasons.push(
-      input.delayed
-        ? `The ${input.timeframe} feed is delayed or stale; the scanner returns WAIT until fresh candles arrive.`
-        : `The latest ${input.timeframe} candle is stale; no new setup is issued.`,
+      `The latest ${input.timeframe} candle is outside the freshness window; no new setup is issued.`,
     );
   if (news.stale)
     blockingReasons.push(
@@ -440,12 +448,10 @@ export function analyzeCzt(input: {
   const conditionReason = !input.sessionOpen
     ? `Condition failed: ${input.activeSession} is not an active liquid session${input.requestedSession && input.requestedSession !== input.activeSession ? `; the screenshot selected ${input.requestedSession}` : ""}.`
     : !dataFresh
-      ? input.delayed
-        ? `Condition failed: the ${input.timeframe} feed is marked DELAYED, so the scanner waits for fresh candles.`
-        : `Condition failed: the latest ${input.timeframe} candle is outside the freshness window.`
+      ? `Condition failed: the latest ${input.timeframe} candle is outside the freshness window.`
       : !volatilityValid
         ? `Condition failed: ATR is ${round(atrPercent, 3)}% of price, outside the configured range.`
-        : `Condition passed: ${input.activeSession} is active; ATR is ${round(atrPercent, 3)}% and the ${input.timeframe} candle is fresh.`;
+        : `Condition passed: ${input.activeSession} is active; ATR is ${round(atrPercent, 3)}% and the ${input.timeframe} candle is fresh${input.delayed ? " (DELAYED data, not real-time)" : ""}.`;
   const zoneReason = `FRVP approximation: POC ${spot(profile.poc)}, VAH ${spot(profile.vah)}, VAL ${spot(profile.val)}, LVN ${profile.lvn === null ? "not resolved" : spot(profile.lvn)}. Prior liquidity: high ${spot(swingHigh)}, low ${spot(swingLow)}${sweepDown ? "; sell-side sweep reclaimed" : sweepUp ? "; buy-side sweep rejected" : "; no confirmed sweep"}.`;
   const triggerReason = bullishBreakout
     ? `Bullish close broke prior swing high ${spot(swingHigh)} with positive OHLCV volume pressure.`

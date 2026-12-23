@@ -23,7 +23,8 @@ import type { Session } from "@supabase/supabase-js";
 import type { Json, ScannerSignalRow } from "@/lib/supabase";
 import { getSupabaseClient } from "@/lib/supabase";
 import {
-  SCANNER_TIMEFRAMES,
+  SCANNER_SCAN_TIMEFRAMES,
+  isScannerScanTimeframe,
   timeframeSeconds,
   type ScannerAnalysis,
   type ScannerScanResponse,
@@ -70,6 +71,11 @@ const dateTime = (value: string) =>
 export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimeframe }) {
   const queryClient = useQueryClient();
   const { t } = useLanguage();
+  const scanAvailable = isScannerScanTimeframe(timeframe);
+  const liveDataRequiredCopy = t(
+    "Live data required: 1M and 5M are chart-only. Choose 15M or higher to scan with DELAYED data.",
+    "Live data လိုအပ်သည် — 1M နှင့် 5M သည် chart သာဖြစ်သည်။ 15M သို့မဟုတ် အထက်ကို ရွေးပြီး DELAYED data ဖြင့် scan လုပ်ပါ။",
+  );
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
@@ -80,7 +86,9 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   const [authError, setAuthError] = useState("");
   const [mode, setMode] = useState<ScannerMode>("automated");
   const [levels, setLevels] = useState({ entry: "", stopLoss: "", takeProfit: "" });
-  const [referenceTimeframe, setReferenceTimeframe] = useState<ScannerTimeframe>(timeframe);
+  const [referenceTimeframe, setReferenceTimeframe] = useState<ScannerTimeframe>(
+    isScannerScanTimeframe(timeframe) ? timeframe : "15M",
+  );
   const [lastScanTimeframe, setLastScanTimeframe] = useState<ScannerTimeframe>(timeframe);
   const [referenceSession, setReferenceSession] = useState(() => getMarketSession(new Date()).name);
   const [cvdBias, setCvdBias] = useState<"bullish" | "bearish" | "neutral">("neutral");
@@ -125,7 +133,7 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   }, [queryClient]);
 
   useEffect(() => {
-    setReferenceTimeframe(timeframe);
+    setReferenceTimeframe(isScannerScanTimeframe(timeframe) ? timeframe : "15M");
     lastAutoWindow.current = "";
   }, [timeframe]);
 
@@ -317,7 +325,13 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   const scanPending = scanMutation.isPending;
 
   useEffect(() => {
-    if (!session || !autoEnabled || !subscriptionStatusQuery.data?.active) return;
+    if (
+      !isScannerScanTimeframe(timeframe) ||
+      !session ||
+      !autoEnabled ||
+      !subscriptionStatusQuery.data?.active
+    )
+      return;
     const intervalMs = timeframeSeconds[timeframe] * 1000;
     const graceMs = Math.min(15_000, intervalMs / 5);
     const tickMs = Math.min(5_000, Math.max(1_000, Math.floor(intervalMs / 12)));
@@ -346,16 +360,26 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
     setAuthMessage("");
     if (!supabase) {
       setAuthError(
-        "Supabase client settings are unavailable. Check the project environment variables.",
+        t(
+          "Supabase client settings are unavailable. Check the project environment variables.",
+          "Supabase ဆက်တင်များ မရနိုင်ပါ။ Project environment variables ကို စစ်ဆေးပါ။",
+        ),
       );
       return;
     }
     if (authMode === "signup" && password.length < 8) {
-      setAuthError("Password must be at least 8 characters long.");
+      setAuthError(
+        t("Password must be at least 8 characters long.", "စကားဝှက်သည် အနည်းဆုံး 8 လုံး ရှိရမည်။"),
+      );
       return;
     }
     if (authMode === "signup" && password !== confirmPassword) {
-      setAuthError("Passwords do not match. Please enter the same password in both fields.");
+      setAuthError(
+        t(
+          "Passwords do not match. Please enter the same password in both fields.",
+          "စကားဝှက်များ မတူပါ။ နှစ်ခုလုံးတွင် တူညီသော စကားဝှက်ကို ထည့်ပါ။",
+        ),
+      );
       return;
     }
     try {
@@ -365,27 +389,55 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
           : await supabase.auth.signUp({ email: email.trim(), password });
       if (error) {
         const messages: Record<string, string> = {
-          invalid_credentials: "Email or password is incorrect.",
-          user_not_found: "Email or password is incorrect.",
-          email_not_confirmed:
+          invalid_credentials: t(
+            "Email or password is incorrect.",
+            "အီးမေးလ် သို့မဟုတ် စကားဝှက် မှားနေသည်။",
+          ),
+          user_not_found: t(
+            "Email or password is incorrect.",
+            "အီးမေးလ် သို့မဟုတ် စကားဝှက် မှားနေသည်။",
+          ),
+          email_not_confirmed: t(
             "This email is not confirmed. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
-          weak_password: "Choose a stronger password with at least 8 characters.",
-          email_address_invalid: "Enter a valid email address.",
-          over_request_rate_limit: "Too many attempts. Wait a moment before trying again.",
+            "ဤအီးမေးလ်ကို အတည်ပြုမထားပါ။ Admin ကို Confirm email ပိတ်ရန် သို့မဟုတ် Supabase dashboard တွင် အတည်ပြုရန် ပြောပါ။",
+          ),
+          weak_password: t(
+            "Choose a stronger password with at least 8 characters.",
+            "အနည်းဆုံး 8 လုံးပါသော ပိုမိုခိုင်မာသည့် စကားဝှက်ကို ရွေးပါ။",
+          ),
+          email_address_invalid: t(
+            "Enter a valid email address.",
+            "မှန်ကန်သော အီးမေးလ်လိပ်စာ ထည့်ပါ။",
+          ),
+          over_request_rate_limit: t(
+            "Too many attempts. Wait a moment before trying again.",
+            "ကြိုးစားမှု များလွန်းသည်။ ခဏစောင့်ပြီး ထပ်စမ်းပါ။",
+          ),
         };
         setAuthError(
           messages[error.code ?? ""] ??
-            "Authentication could not be completed. Check your details and try again.",
+            t(
+              "Authentication could not be completed. Check your details and try again.",
+              "အတည်ပြုခြင်း မပြီးမြောက်နိုင်ပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ထပ်စမ်းပါ။",
+            ),
         );
         return;
       }
       if (authMode === "signup" && !data.session) {
         setAuthMessage(
-          "Account created, but Supabase email confirmation prevented sign-in. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
+          t(
+            "Account created, but Supabase email confirmation prevented sign-in. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
+            "အကောင့်ဖန်တီးပြီးပါပြီ၊ သို့သော် Supabase email confirmation ကြောင့် sign in မဝင်နိုင်ပါ။ Admin ကို Confirm email ပိတ်ရန် သို့မဟုတ် Supabase dashboard တွင် အတည်ပြုရန် ပြောပါ။",
+          ),
         );
       }
     } catch {
-      setAuthError("Authentication could not be completed. Check your details and try again.");
+      setAuthError(
+        t(
+          "Authentication could not be completed. Check your details and try again.",
+          "အတည်ပြုခြင်း မပြီးမြောက်နိုင်ပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ထပ်စမ်းပါ။",
+        ),
+      );
     }
   }
 
@@ -397,12 +449,12 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
     if (!selected) return;
     if (!["image/png", "image/jpeg", "image/webp"].includes(selected.type)) {
       setFile(null);
-      setFileError("Choose a PNG, JPG or WebP image.");
+      setFileError(t("Choose a PNG, JPG or WebP image.", "PNG, JPG သို့မဟုတ် WebP ပုံကို ရွေးပါ။"));
       return;
     }
     if (selected.size > 10 * 1024 * 1024) {
       setFile(null);
-      setFileError("Choose an image smaller than 10 MB.");
+      setFileError(t("Choose an image smaller than 10 MB.", "10 MB အောက် ပုံကို ရွေးပါ။"));
       return;
     }
     setFileError("");
@@ -411,6 +463,10 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
 
   function startMarketScan() {
     setSaveError("");
+    if (!scanAvailable) {
+      setSaveError(liveDataRequiredCopy);
+      return;
+    }
     scanMutation.reset();
     setOverlayKey((key) => key + 1);
     setOverlayOpen(true);
@@ -420,6 +476,11 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
 
   function retryOverlayScan() {
     setSaveError("");
+    if (!scanAvailable) {
+      setOverlayOpen(false);
+      setSaveError(liveDataRequiredCopy);
+      return;
+    }
     scanMutation.reset();
     setOverlayKey((key) => key + 1);
     setLastScanTimeframe(timeframe);
@@ -435,9 +496,18 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
 
   function runScan(scanMode: ScannerMode) {
     setSaveError("");
+    if (!scanAvailable) {
+      setSaveError(liveDataRequiredCopy);
+      return;
+    }
     if (scanMode === "screenshot") {
       if (!file) {
-        setFileError("Select a chart screenshot before analyzing.");
+        setFileError(
+          t(
+            "Select a chart screenshot before analyzing.",
+            "မစစ်ဆေးမီ chart screenshot ကို ရွေးပါ။",
+          ),
+        );
         return;
       }
       const plan = {
@@ -446,7 +516,12 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
         takeProfit: Number(levels.takeProfit),
       };
       if (Object.values(plan).some((value) => !Number.isFinite(value) || value <= 0)) {
-        setFileError("Enter positive entry, stop-loss and take-profit levels before analyzing.");
+        setFileError(
+          t(
+            "Enter positive entry, stop-loss and take-profit levels before analyzing.",
+            "မစစ်ဆေးမီ Entry, Stop loss နှင့် Take profit ကို အပေါင်းကိန်းများဖြင့် ထည့်ပါ။",
+          ),
+        );
         return;
       }
       setFileError("");
@@ -496,7 +571,8 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   if (!authReady) {
     return (
       <section className="glass scanner-auth-card scanner-loading">
-        <LoaderCircle size={18} className="spin" /> Restoring secure session
+        <LoaderCircle size={18} className="spin" />{" "}
+        {t("Restoring secure session", "လုံခြုံသော session ပြန်လည်ရယူနေသည်")}
       </section>
     );
   }
@@ -619,24 +695,26 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
           </p>
         </div>
         <div className="scanner-toolbar-actions">
-          <label className="scanner-auto-toggle">
-            <input
-              type="checkbox"
-              checked={autoEnabled}
-              onChange={(event) => setAutoEnabled(event.target.checked)}
-            />
-            <span>
-              {t(
-                `Auto scan each ${timeframe} close`,
-                `${timeframe} candle ပိတ်တိုင်း အလိုအလျောက် scan`,
-              )}
-            </span>
-          </label>
+          {scanAvailable && (
+            <label className="scanner-auto-toggle">
+              <input
+                type="checkbox"
+                checked={autoEnabled}
+                onChange={(event) => setAutoEnabled(event.target.checked)}
+              />
+              <span>
+                {t(
+                  `Auto scan each ${timeframe} close · DELAYED data`,
+                  `${timeframe} candle ပိတ်တိုင်း အလိုအလျောက် scan · DELAYED data`,
+                )}
+              </span>
+            </label>
+          )}
           <button
             type="button"
             className="icon-button scanner-signout"
             onClick={signOut}
-            aria-label="Sign out"
+            aria-label={t("Sign out", "Sign out လုပ်ရန်")}
           >
             <LogOut size={16} />
           </button>
@@ -654,14 +732,37 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
           <section className="glass scanner-mode-card">
             <div className="scanner-section-head">
               <div>
-                <span className="eyebrow">CZT · RULE-BASED ENGINE</span>
+                <span className="eyebrow">
+                  CZT · RULE-BASED ENGINE ·{" "}
+                  {scanAvailable ? t("DELAYED data", "DELAYED data") : t("CHART ONLY", "CHART သာ")}
+                </span>
                 <h2>{t("Run a disciplined scan", "စည်းကမ်းရှိစွာ scan လုပ်ပါ")}</h2>
               </div>
               <span className="scanner-private">
                 <LockKeyhole size={12} /> {t("ACCOUNT PRIVATE", "အကောင့်တွင်သာ")}
               </span>
             </div>
-            <div className="scanner-mode-switch" role="group" aria-label="Choose scan mode">
+            {!scanAvailable && (
+              <div className="scanner-live-required" role="status">
+                <CircleAlert size={17} aria-hidden="true" />
+                <div>
+                  <strong>
+                    {t("Chart only · Live data required", "Chart သာ · Live data လိုအပ်သည်")}
+                  </strong>
+                  <p>
+                    {t(
+                      "1M and 5M are available on the TradingView chart only. Choose 15M, 1H, 4H or 1D to run a delayed-data scan.",
+                      "1M နှင့် 5M ကို TradingView chart တွင်သာ ကြည့်နိုင်သည်။ 15M, 1H, 4H သို့မဟုတ် 1D ကို ရွေးပြီး နောက်ကျ data ဖြင့် scan လုပ်ပါ။",
+                    )}
+                  </p>
+                </div>
+              </div>
+            )}
+            <div
+              className="scanner-mode-switch"
+              role="group"
+              aria-label={t("Choose scan mode", "Scan မုဒ် ရွေးရန်")}
+            >
               <button
                 type="button"
                 className={mode === "automated" ? "selected" : ""}
@@ -716,16 +817,28 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                   <strong>
                     {riskRewardPreview?.ratio !== null && riskRewardPreview?.ratio !== undefined
                       ? `R:R 1:${riskRewardPreview.ratio.toFixed(1)}`
-                      : "R:R pending"}
+                      : t("R:R pending", "R:R စောင့်ဆိုင်းနေသည်")}
                   </strong>
                   <span>
                     {!riskRewardPreview
-                      ? "Enter entry, stop loss and take profit to check the 1:3 minimum."
+                      ? t(
+                          "Enter entry, stop loss and take profit to check the 1:3 minimum.",
+                          "အနည်းဆုံး 1:3 စစ်ဆေးရန် Entry, Stop loss နှင့် Take profit ကို ထည့်ပါ။",
+                        )
                       : !riskRewardPreview.directional
-                        ? "Stop loss and target must be on opposite sides of entry."
+                        ? t(
+                            "Stop loss and target must be on opposite sides of entry.",
+                            "Stop loss နှင့် Target သည် Entry ၏ ဆန့်ကျင်ဘက်နှစ်ဖက်တွင် ရှိရမည်။",
+                          )
                         : riskRewardPreview.ratio !== null && riskRewardPreview.ratio >= 3
-                          ? "Meets the minimum 1:3 reward-to-risk gate."
-                          : `Below the 1:3 minimum; the scan will be rejected by the R:R gate.`}
+                          ? t(
+                              "Meets the minimum 1:3 reward-to-risk gate.",
+                              "အနည်းဆုံး R:R 1:3 gate နှင့် ကိုက်ညီသည်။",
+                            )
+                          : t(
+                              "Below the 1:3 minimum; the scan will be rejected by the R:R gate.",
+                              "1:3 အောက် နည်းနေသဖြင့် R:R gate က scan ကို ပယ်ချမည်။",
+                            )}
                   </span>
                 </div>
                 <div className="scanner-context-grid">
@@ -737,7 +850,7 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                         setReferenceTimeframe(event.target.value as ScannerTimeframe)
                       }
                     >
-                      {SCANNER_TIMEFRAMES.map((period) => (
+                      {SCANNER_SCAN_TIMEFRAMES.map((period) => (
                         <option key={period} value={period}>
                           {period}
                           {" · "}
@@ -777,7 +890,7 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                     </select>
                   </label>
                   <label>
-                    OHLCV Approx. / Non-L2 CVD bias
+                    {t("OHLCV Approx. / Non-L2 CVD bias", "OHLCV ခန့်မှန်း / Non-L2 CVD bias")}
                     <select
                       value={cvdBias}
                       onChange={(event) => setCvdBias(event.target.value as typeof cvdBias)}
@@ -791,7 +904,13 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                 <div className="scanner-upload-row">
                   {preview ? (
                     <div className="scanner-image-preview">
-                      <img src={preview} alt="Selected chart screenshot preview" />
+                      <img
+                        src={preview}
+                        alt={t(
+                          "Selected chart screenshot preview",
+                          "ရွေးထားသော chart screenshot အစမ်းပြပုံ",
+                        )}
+                      />
                       <button
                         type="button"
                         className="icon-button"
@@ -799,7 +918,7 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                           setFile(null);
                           setFileError("");
                         }}
-                        aria-label="Remove screenshot"
+                        aria-label={t("Remove screenshot", "Screenshot ဖယ်ရှားရန်")}
                       >
                         <X size={15} />
                       </button>
@@ -858,12 +977,16 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
               </p>
             )}
             <button
-              className="primary-button scanner-run-button"
+              className={`primary-button scanner-run-button ${scanAvailable ? "" : "live-required"}`}
               type="button"
-              disabled={scanMutation.isPending}
+              disabled={scanMutation.isPending || !scanAvailable}
               onClick={() => runScan(mode)}
             >
-              {scanMutation.isPending ? (
+              {!scanAvailable ? (
+                <>
+                  <CircleAlert size={15} /> {t("Live data required", "Live data လိုအပ်သည်")}
+                </>
+              ) : scanMutation.isPending ? (
                 <>
                   <LoaderCircle size={15} className="spin" />{" "}
                   {t("Evaluating gates…", "Gate များကို စစ်ဆေးနေသည်…")}
@@ -879,10 +1002,15 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
             </button>
             <p className="scanner-schedule-note">
               <Clock3 size={13} />{" "}
-              {t(
-                `Auto mode checks once per ${timeframe} candle close while this page is open.`,
-                `ဤစာမျက်နှာ ဖွင့်ထားစဉ် ${timeframe} candle ပိတ်တိုင်း အလိုအလျောက် တစ်ကြိမ် စစ်ဆေးသည်။`,
-              )}
+              {scanAvailable
+                ? t(
+                    `Auto mode checks once per ${timeframe} candle close while this page is open. Data is delayed.`,
+                    `ဤစာမျက်နှာ ဖွင့်ထားစဉ် ${timeframe} candle ပိတ်တိုင်း အလိုအလျောက် တစ်ကြိမ် စစ်ဆေးသည်။ Data နောက်ကျသည်။`,
+                  )
+                : t(
+                    "1M and 5M are chart-only. Select 15M or higher to scan with DELAYED data.",
+                    "1M နှင့် 5M သည် chart သာဖြစ်သည်။ 15M သို့မဟုတ် အထက်ကို ရွေးပြီး DELAYED data ဖြင့် scan လုပ်ပါ။",
+                  )}
             </p>
           </section>
 
@@ -908,7 +1036,7 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
               <button
                 type="button"
                 className="icon-button"
-                aria-label="Refresh signal history"
+                aria-label={t("Refresh signal history", "Signal မှတ်တမ်း ပြန်လည်ရယူရန်")}
                 onClick={() => void history.refetch()}
               >
                 <RefreshCw size={15} />
@@ -931,7 +1059,7 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                   {lastAttempt.mode === "screenshot"
                     ? t("Screenshot levels", "Screenshot level များ")
                     : t("Automated", "အလိုအလျောက်")}{" "}
-                  · attempt {lastAttempt.attemptId}
+                  · {t("attempt", "ကြိုးစားမှု")} {lastAttempt.attemptId}
                 </small>
               </div>
             )}
@@ -1005,8 +1133,8 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
               <li>
                 <Check size={13} />{" "}
                 {t(
-                  "Fresh selected-timeframe candle and open session",
-                  "ရွှေးထားသော timeframe candle အသစ်နှင့် session ဖွင့်နေခြင်း",
+                  "Fresh selected-timeframe candle (delayed data accepted) and open session",
+                  "ရွှေးထားသော timeframe candle အသစ်နှင့် session ဖွင့်နေခြင်း (delayed data လက်ခံသည်)",
                 )}
               </li>
             </ul>
@@ -1018,20 +1146,20 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
             </div>
             <p>
               {t(
-                "1M, 5M and (when configured) every timeframe stream real-time XAU_USD spot candles from OANDA v20 through a server-side cache. OANDA volume is tick count, so CVD stays an OHLCV/tick-volume approximation. If OANDA is not configured, 15M+ fall back to Yahoo Finance GC=F converted to spot with the live futures–spot basis (Spot adjusted, delayed).",
-                "1M နှင့် 5M (နှင့် သတ်မှတ်ထားလျှင် timeframe အားလုံး) သည် OANDA v20 မှ တိုက်ရိုက် XAU_USD spot candle များကို server-side cache မှတစ်ဆင့် ရယူသည်။ OANDA volume သည် tick count ဖြစ်၍ CVD သည် OHLCV/tick-volume ခန့်မှန်းချက်သာ ဖြစ်သည်။ OANDA မသတ်မှတ်ထားလျှင် 15M အထက်ကို Yahoo Finance GC=F ကို spot သို့ ပြောင်း၍ သုံးသည် (Spot adjusted, နောက်ကျသည်)။",
+                "The scanner runs on 15M, 1H, 4H and 1D using spot-adjusted Yahoo Finance GC=F candles labeled DELAYED data. 1M and 5M are chart-only; scanning them requires a live data provider. A configured live provider is used automatically for 15M+ when available.",
+                "Scanner သည် 15M, 1H, 4H နှင့် 1D ကို spot-adjusted Yahoo Finance GC=F candle များဖြင့် စစ်ဆေးပြီး DELAYED data အဖြစ် သတ်မှတ်သည်။ 1M နှင့် 5M သည် chart သာဖြစ်ပြီး scan လုပ်ရန် live data provider လိုအပ်သည်။ Live provider သတ်မှတ်ထားပါက 15M နှင့် အထက်အတွက် အလိုအလျောက် သုံးမည်ဖြစ်သည်။",
               )}
             </p>
             <p>
               {t(
-                "FX spot volume is not centralized; CVD is labeled OHLCV Approx. / Non-L2, not exchange order flow.",
-                "FX spot volume သည် ဗဟိုချုပ်ကိုင်မှုမရှိပါ။ CVD ကို OHLCV Approx. / Non-L2 ဟုသာ သတ်မှတ်ထားပြီး exchange order flow မဟုတ်ပါ။",
+                "FX spot volume is not centralized; CVD is labeled OHLCV Approx. / Non-L2, not exchange order flow. Provider volume may be tick count, so CVD remains an OHLCV approximation.",
+                "FX spot volume သည် ဗဟိုချုပ်ကိုင်မှုမရှိပါ။ CVD ကို OHLCV Approx. / Non-L2 ဟုသာ သတ်မှတ်ထားပြီး exchange order flow မဟုတ်ပါ။ Provider volume သည် tick count ဖြစ်နိုင်သဖြင့် CVD သည် OHLCV ခန့်မှန်းချက်သာ ဖြစ်သည်။",
               )}
             </p>
             <p>
               {t(
-                "Macro calendar and headlines use DELTA VAULT's USD news feed. The news gate window scales with the selected timeframe; if the candle stream is stale/DELAYED or the news gate is unavailable, the result is WAIT.",
-                "Macro calendar နှင့် သတင်းများကို DELTA VAULT ၏ USD news feed မှ ရယူသည်။ News gate သည် ရွှေးထားသော timeframe အလိုက် ပြောင်းလဲသည်။ Candle feed နောက်ကျ (DELAYED) သို့မဟုတ် news gate မရနိုင်ပါက ရလဒ်သည် WAIT ဖြစ်သည်။",
+                "Macro calendar and headlines use DELTA VAULT's USD news feed. The news gate window scales with the selected timeframe; if the latest candle is stale or the news gate is unavailable, the result is WAIT. Fresh delayed candles are scanned and labeled DELAYED data.",
+                "Macro calendar နှင့် သတင်းများကို DELTA VAULT ၏ USD news feed မှ ရယူသည်။ News gate သည် ရွှေးထားသော timeframe အလိုက် ပြောင်းလဲသည်။ Candle နောက်ဆုံးရချိန် နောက်ကျသွားခြင်း သို့မဟုတ် news gate မရနိုင်ပါက ရလဒ်သည် WAIT ဖြစ်သည်။ Candle အသစ်ဖြစ်သော်လည်း နောက်ကျသော data ကို DELAYED data အဖြစ် scan လုပ်သည်။",
               )}
             </p>
             <p>
@@ -1156,7 +1284,7 @@ function HistoryRow({
   onOutcome: (row: ScannerSignalRow, outcome: SignalOutcome) => Promise<void>;
   onNote: (row: ScannerSignalRow, note: string) => Promise<void>;
 }) {
-  const { t } = useLanguage();
+  const { t, pick } = useLanguage();
   const [expanded, setExpanded] = useState(false);
   const result = row.analysis as unknown as ScannerAnalysis;
   return (
@@ -1220,18 +1348,18 @@ function HistoryRow({
                 value={row.outcome}
                 onChange={(event) => void onOutcome(row, event.target.value as SignalOutcome)}
               >
-                <option value="Open">Open</option>
+                <option value="Open">{pick({ en: "Open", my: "ဖွင့်ထား" })}</option>
                 <option value="TP">TP</option>
                 <option value="SL">SL</option>
                 <option value="BE">BE</option>
-                <option value="Trailed">Trailed</option>
+                <option value="Trailed">{pick({ en: "Trailed", my: "Trail လုပ်ထား" })}</option>
               </select>
             </label>
           )}
           {result?.market && (
             <p className="scanner-history-footnote">
-              {t("Candle closed", "Candle ပိတ်ချိန်")} {dateTime(result.market.candleAt)} · OHLCV
-              Approx. / Non-L2
+              {t("Candle closed", "Candle ပိတ်ချိန်")} {dateTime(result.market.candleAt)} ·{" "}
+              {t("OHLCV Approx. / Non-L2", "OHLCV ခန့်မှန်း / Non-L2")}
             </p>
           )}
         </div>

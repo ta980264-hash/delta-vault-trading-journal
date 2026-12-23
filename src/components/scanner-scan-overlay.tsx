@@ -246,12 +246,12 @@ export function ScannerScanOverlay({
       : stage === "candles"
         ? data && lastCandle
           ? t(
-              `Drawing ${timeframe} candles · Spot (live) ${fmt(lastCandle.close)}`,
-              `${timeframe} candle များ ရေးဆွဲနေသည် · Spot ${fmt(lastCandle.close)}`,
+              `Drawing ${timeframe} candles · ${data.spot.label} ${fmt(lastCandle.close)}`,
+              `${timeframe} candle များ ရေးဆွဲနေသည် · ${data.spot.label} ${fmt(lastCandle.close)}`,
             )
           : t(
-              `Fetching live ${timeframe} XAUUSD candles, spot quote and news gate`,
-              `Live ${timeframe} XAUUSD candle၊ spot quote နှင့် news gate ကို ရယူနေသည်`,
+              `Fetching ${timeframe} XAUUSD candles, spot quote and news gate · DELAYED data`,
+              `${timeframe} XAUUSD candle၊ spot quote နှင့် news gate ကို ရယူနေသည် · DELAYED data`,
             )
         : stage === "panels"
           ? `${panelSteps[Math.min(litPanels, PANEL_COUNT - 1)]}…`
@@ -262,16 +262,16 @@ export function ScannerScanOverlay({
 
   const spotLine = data
     ? data.spot.adjusted
-      ? `${data.spot.label} ${fmt(data.spot.spotPrice)} · basis ${fmt(data.spot.basis)}`
+      ? `${data.spot.label} ${fmt(data.spot.spotPrice)} · basis ${fmt(data.spot.basis)} · ${t("DELAYED data", "DELAYED data")}`
       : `${data.spot.label} ${fmt(data.spot.spotPrice)}`
-    : t("Waiting for live OHLCV", "Live OHLCV ကို စောင့်နေသည်");
+    : t("Waiting for OHLCV data", "OHLCV data ကို စောင့်နေသည်");
 
   return (
     <motion.div
       className="scan-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="XAUUSD market scan in progress"
+      aria-label={t("XAUUSD market scan in progress", "XAUUSD market scan လုပ်ဆောင်နေသည်")}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -318,7 +318,12 @@ export function ScannerScanOverlay({
               <ScanCore reduceMotion={Boolean(reduceMotion)} />
               <div className="scan-status">
                 <span className="scan-timeframe">
-                  {timeframe} · XAUUSD · {data?.spot.adjusted ? "GC=F → SPOT" : "OANDA SPOT"}
+                  {timeframe} · XAUUSD ·{" "}
+                  {data?.market.delayed
+                    ? t("DELAYED data · GC=F → SPOT", "DELAYED data · GC=F → SPOT")
+                    : data?.spot.adjusted
+                      ? "GC=F → SPOT"
+                      : "LIVE SPOT"}
                 </span>
                 <p className="scan-step" aria-live="polite">
                   {stepText}
@@ -327,7 +332,7 @@ export function ScannerScanOverlay({
                   <div
                     className="scan-progress"
                     role="progressbar"
-                    aria-label="Scan progress"
+                    aria-label={t("Scan progress", "Scan လုပ်ဆောင်မှု တိုးတက်မှု")}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={Math.round(progress)}

@@ -1,39 +1,93 @@
 import {
-  candlesToSpot,
-  computeBasis,
-  timeframeSeconds,
+  isScannerScanTimeframe,
   type MarketCandle,
   type ScannerTimeframe,
 } from "@/lib/scanner-analysis";
-import { fetchSpotQuote } from "@/lib/spot-price.server";
 import { getOandaLiveFeed, OandaFeedError, oandaConfigured } from "@/lib/oanda.server";
+
+export type LiveMarketDataProviderId = "oanda" | "twelvedata";
+export type MarketDataProviderId = LiveMarketDataProviderId | "yahoo";
+
+export type MarketDataErrorCode =
+  | "live_data_required"
+  | "provider_not_configured"
+  | "provider_auth"
+  | "provider_rate_limited"
+  | "provider_unavailable";
+
+export class MarketDataError extends Error {
+  code: MarketDataErrorCode;
+  provider: LiveMarketDataProviderId | undefined;
+
+  constructor(message: string, code: MarketDataErrorCode, provider?: LiveMarketDataProviderId) {
+    super(message);
+    this.name = "MarketDataError";
+    this.code = code;
+    this.provider = provider;
+  }
+}
 
 export type CandleFeed = {
   candles: MarketCandle[];
-  provider: "oanda" | "yahoo";
+  provider: MarketDataProviderId;
   source: string;
   delayed: boolean;
   realtime: boolean;
 };
 
-export type LiveChartSnapshot = {
-  timeframe: ScannerTimeframe;
-  intervalSeconds: number;
-  candles: MarketCandle[];
-  completedCount: number;
-  formingCandle: MarketCandle | null;
-  provider: "oanda" | "yahoo";
-  source: string;
-  label: "Spot (live)" | "Spot (adjusted)";
-  delayed: boolean;
-  stale: boolean;
-  delaySeconds: number | null;
-  updatedAt: string;
-  serverTime: string;
-  spotPrice: number;
-  spotUpdatedAt: string;
-  basis?: number;
+export interface MarketDataProvider {
+  readonly id: LiveMarketDataProviderId;
+  readonly label: string;
+  isConfigured: () => boolean;
+  supports: (timeframe: ScannerTimeframe) => boolean;
+  fetchCandles: (timeframe: ScannerTimeframe) => Promise<CandleFeed>;
+}
+
+function normalizeOandaError(error: unknown): MarketDataError {
+  if (error instanceof MarketDataError) return error;
+  if (error instanceof OandaFeedError) {
+    const codes: Record<OandaFeedError["code"], MarketDataErrorCode> = {
+      oanda_not_configured: "provider_not_configured",
+      oanda_auth: "provider_auth",
+      oanda_rate_limited: "provider_rate_limited",
+      oanda_unavailable: "provider_unavailable",
+    };
+    return new MarketDataError(error.message, codes[error.code], "oanda");
+  }
+  return new MarketDataError("OANDA market data is unavailable.", "provider_unavailable", "oanda");
+}
+
+const oandaProvider: MarketDataProvider = {
+  id: "oanda",
+  label: "OANDA v20",
+  isConfigured: oandaConfigured,
+  supports: () => true,
+  async fetchCandles(timeframe) {
+    try {
+      const feed = await getOandaLiveFeed(timeframe);
+      return {
+        candles: feed.completed,
+        provider: "oanda",
+        source: feed.source,
+        delayed: feed.delayed,
+        realtime: !feed.delayed,
+      };
+    } catch (error) {
+      throw normalizeOandaError(error);
+    }
+  },
 };
+
+// Future live providers only need to implement MarketDataProvider and be added here.
+const liveProviders: readonly MarketDataProvider[] = [oandaProvider];
+
+function orderedLiveProviders(): MarketDataProvider[] {
+  const preference = (process.env["MARKET_DATA_PROVIDER"] ?? "auto").trim().toLowerCase();
+  if (preference === "yahoo" || preference === "delayed" || preference === "none") return [];
+  const configured = liveProviders.filter((provider) => provider.isConfigured());
+  if (!preference || preference === "auto") return configured;
+  return configured.filter((provider) => provider.id === preference);
+}
 
 type YahooTimeframe = "15M" | "1H" | "4H" | "1D";
 
@@ -46,11 +100,7 @@ const yahooSettings: Record<YahooTimeframe, { range: string; interval: string; s
   };
 
 const YAHOO_SOURCE =
-  "Yahoo Finance GC=F · converted to XAUUSD spot with the live futures–spot basis (delayed upstream feed)";
-
-function isRealtimeTimeframe(timeframe: ScannerTimeframe): timeframe is "1M" | "5M" {
-  return timeframe === "1M" || timeframe === "5M";
-}
+  "Yahoo Finance GC=F · converted to XAUUSD spot with the live futures–spot basis · DELAYED data";
 
 async function fetchYahooCandles(
   timeframe: YahooTimeframe,
@@ -142,114 +192,39 @@ async function fetchYahooCandles(
   return candles;
 }
 
-function realtimeFeedError(): OandaFeedError {
-  return new OandaFeedError(
-    oandaConfigured()
-      ? "Real-time OANDA v20 feed is unavailable for 1M/5M right now."
-      : "OANDA_API_TOKEN is not configured. 1M/5M candles and scanning need an OANDA v20 practice API token in project Vars.",
-    oandaConfigured() ? "oanda_unavailable" : "oanda_not_configured",
-  );
-}
-
 /**
- * Completed candles for the scanner. 1M/5M use the real-time OANDA v20 spot feed only;
- * 15M+ fall back to Yahoo GC=F (delayed proxy) when OANDA is not configured or unreachable.
+ * Completed candles for the scanner. 1M/5M are chart-only and always require a live provider;
+ * 15M+ use the configured live provider when available and otherwise fall back to the delayed
+ * Yahoo GC=F feed, explicitly labeled as DELAYED data.
  */
 export async function fetchGoldCandles(
   timeframe: ScannerTimeframe,
   requestSignal?: AbortSignal,
 ): Promise<CandleFeed> {
-  if (oandaConfigured()) {
+  if (!isScannerScanTimeframe(timeframe)) {
+    throw new MarketDataError(
+      "Live data required: 1M and 5M are chart-only. Scan 15M or higher using DELAYED data.",
+      "live_data_required",
+    );
+  }
+  for (const provider of orderedLiveProviders()) {
+    if (!provider.supports(timeframe)) continue;
     try {
-      const feed = await getOandaLiveFeed(timeframe);
-      if (feed.completed.length >= 24) {
-        return {
-          candles: feed.completed,
-          provider: "oanda",
-          source: feed.source,
-          delayed: feed.delayed,
-          realtime: true,
-        };
-      }
+      const feed = await provider.fetchCandles(timeframe);
+      if (feed.candles.length >= 24 && !feed.delayed) return feed;
     } catch (error) {
-      if (isRealtimeTimeframe(timeframe)) throw error;
+      if (requestSignal?.aborted) {
+        throw new MarketDataError("Market data request was cancelled.", "provider_unavailable");
+      }
+      // Delayed 15M+ fallback below keeps the scanner usable during provider outages.
     }
   }
-  if (isRealtimeTimeframe(timeframe)) throw realtimeFeedError();
-  const candles = await fetchYahooCandles(timeframe, requestSignal);
+  const candles = await fetchYahooCandles(timeframe as YahooTimeframe, requestSignal);
   return {
     candles,
     provider: "yahoo",
     source: YAHOO_SOURCE,
     delayed: true,
     realtime: false,
-  };
-}
-
-/**
- * Live chart snapshot: completed candles plus the forming candle for OANDA. Polled by the
- * client every 1-2 seconds, so the server cache keeps OANDA traffic shared and bounded.
- */
-export async function getLiveChartSnapshot(
-  timeframe: ScannerTimeframe,
-): Promise<LiveChartSnapshot> {
-  if (oandaConfigured()) {
-    try {
-      const feed = await getOandaLiveFeed(timeframe);
-      const last = feed.candles.at(-1);
-      if (last) {
-        return {
-          timeframe,
-          intervalSeconds: timeframeSeconds[timeframe],
-          candles: feed.candles,
-          completedCount: feed.completed.length,
-          formingCandle: feed.forming,
-          provider: "oanda",
-          source: feed.source,
-          label: "Spot (live)",
-          delayed: feed.delayed,
-          stale: feed.delayed,
-          delaySeconds: feed.delaySeconds,
-          updatedAt: feed.fetchedAt,
-          serverTime: new Date().toISOString(),
-          spotPrice: Number(last.close.toFixed(2)),
-          spotUpdatedAt: feed.fetchedAt,
-        };
-      }
-    } catch (error) {
-      if (isRealtimeTimeframe(timeframe)) throw error;
-    }
-  }
-  if (isRealtimeTimeframe(timeframe)) throw realtimeFeedError();
-  const [candles, quote] = await Promise.all([
-    fetchYahooCandles(timeframe as YahooTimeframe),
-    fetchSpotQuote(),
-  ]);
-  const spotTime = Date.parse(quote.updatedAt);
-  if (!Number.isFinite(spotTime) || Math.abs(Date.now() - spotTime) > 10 * 60_000) {
-    throw new Error("Spot quote is stale.");
-  }
-  const last = candles.at(-1);
-  if (!last) throw new Error("No completed candles.");
-  const basis = computeBasis(last.close, quote.price);
-  const spotCandles = candlesToSpot(candles, basis);
-  const nowIso = new Date().toISOString();
-  return {
-    timeframe,
-    intervalSeconds: timeframeSeconds[timeframe],
-    candles: spotCandles,
-    completedCount: spotCandles.length,
-    formingCandle: null,
-    provider: "yahoo",
-    source: YAHOO_SOURCE,
-    label: "Spot (adjusted)",
-    delayed: true,
-    stale: true,
-    delaySeconds: null,
-    updatedAt: nowIso,
-    serverTime: nowIso,
-    spotPrice: quote.price,
-    spotUpdatedAt: quote.updatedAt,
-    basis,
   };
 }

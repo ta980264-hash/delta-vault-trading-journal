@@ -86,7 +86,7 @@ async function requestOandaFeed(timeframe: ScannerTimeframe): Promise<OandaLiveF
   const token = oandaToken();
   if (!token) {
     throw new OandaFeedError(
-      "OANDA_API_TOKEN is not configured. Real-time 1M/5M candles need an OANDA v20 practice API token.",
+      "The optional OANDA data adapter is not configured.",
       "oanda_not_configured",
     );
   }
@@ -114,7 +114,7 @@ async function requestOandaFeed(timeframe: ScannerTimeframe): Promise<OandaLiveF
   }
   if (response.status === 401 || response.status === 403) {
     throw new OandaFeedError(
-      "OANDA_API_TOKEN was rejected by OANDA v20. Check the token in project Vars.",
+      "The optional OANDA data adapter credentials were rejected.",
       "oanda_auth",
     );
   }

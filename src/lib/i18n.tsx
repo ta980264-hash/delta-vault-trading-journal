@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -30,6 +31,8 @@ const defaultLanguageContext: LanguageContextValue = {
 
 const LanguageContext = createContext<LanguageContextValue>(defaultLanguageContext);
 
+const useClientLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
 function readStoredLanguage(): Language {
   try {
     return window.localStorage.getItem(STORAGE_KEY) === "my" ? "my" : "en";
@@ -41,16 +44,17 @@ function readStoredLanguage(): Language {
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<Language>("en");
 
-  useEffect(() => {
+  useClientLayoutEffect(() => {
     setLanguageState(readStoredLanguage());
   }, []);
 
-  useEffect(() => {
+  useClientLayoutEffect(() => {
     document.documentElement.lang = language === "my" ? "my" : "en";
   }, [language]);
 
   const setLanguage = useCallback((next: Language) => {
     setLanguageState(next);
+    document.documentElement.lang = next === "my" ? "my" : "en";
     try {
       window.localStorage.setItem(STORAGE_KEY, next);
     } catch {
@@ -76,9 +80,13 @@ export function useLanguage(): LanguageContextValue {
   return useContext(LanguageContext);
 }
 
-export const languageOptions: { value: Language; label: string }[] = [
-  { value: "en", label: "English" },
-  { value: "my", label: "မြန်မာ+Eng" },
+export const languageOptions: {
+  value: Language;
+  label: string;
+  shortLabel: string;
+}[] = [
+  { value: "en", label: "English", shortLabel: "EN" },
+  { value: "my", label: "မြန်မာ+Eng", shortLabel: "မြန်မာ" },
 ];
 
 // Display pairs for journal values that are stored in English to keep existing records readable.
@@ -98,6 +106,11 @@ const recordLabels: Record<string, { en: string; my: string }> = {
   "Break-even": { en: "Break-even", my: "Break-even" },
   High: { en: "High", my: "မြင့်" },
   Medium: { en: "Medium", my: "အလယ်အလတ်" },
+  Open: { en: "Open", my: "ဖွင့်ထား" },
+  TP: { en: "TP", my: "TP" },
+  SL: { en: "SL", my: "SL" },
+  BE: { en: "BE", my: "BE" },
+  Trailed: { en: "Trailed", my: "Trail လုပ်ထား" },
 };
 
 export function translateRecordLabel(value: string, language: Language): string {
@@ -112,29 +125,31 @@ export function useRecordLabel(): (value: string) => string {
 }
 
 export function LanguageSwitch({ className = "" }: { className?: string }) {
-  const { language, setLanguage } = useLanguage();
+  const { language, setLanguage, t } = useLanguage();
   return (
-    <div className={`language-switch ${className}`.trim()} role="group" aria-label="Language">
+    <div
+      className={`language-switch ${className}`.trim()}
+      role="group"
+      aria-label={t("Language", "ဘာသာစကား")}
+    >
       {languageOptions.map((option) => (
         <button
           key={option.value}
           type="button"
           className={language === option.value ? "selected" : ""}
           aria-pressed={language === option.value}
-          aria-label={option.label}
+          aria-label={
+            option.value === "my"
+              ? t("Switch to Burmese + English", "မြန်မာ+Eng သို့ ပြောင်းရန်")
+              : t("Switch to English", "အင်္ဂလိပ်သို့ ပြောင်းရန်")
+          }
           lang={option.value === "my" ? "my" : "en"}
           onClick={() => setLanguage(option.value)}
         >
-          {option.value === "my" ? (
-            <>
-              <span className="lang-full">မြန်မာ+Eng</span>
-              <span className="lang-short" aria-hidden="true">
-                မြ
-              </span>
-            </>
-          ) : (
-            option.label
-          )}
+          <span className="lang-full">{option.label}</span>
+          <span className="lang-short" aria-hidden="true">
+            {option.shortLabel}
+          </span>
         </button>
       ))}
     </div>

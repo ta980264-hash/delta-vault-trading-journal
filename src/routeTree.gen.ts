@@ -19,8 +19,6 @@ import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ScannerRouteImport } from './routes/scanner'
 import { Route as ApiFearGreedRouteImport } from './routes/api.fear-greed'
 import { Route as ApiGoldPriceRouteImport } from './routes/api.gold-price'
-import { Route as ApiLiveCandlesRouteImport } from './routes/api.live-candles'
-import { Route as ApiMarketCandlesRouteImport } from './routes/api.market-candles'
 import { Route as ApiNewsRouteImport } from './routes/api.news'
 import { Route as ApiAdminActionRouteImport } from './routes/api.admin.action'
 import { Route as ApiAdminRequestsRouteImport } from './routes/api.admin.requests'
@@ -78,16 +76,6 @@ const ApiGoldPriceRoute = ApiGoldPriceRouteImport.update({
   path: '/api/gold-price',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiLiveCandlesRoute = ApiLiveCandlesRouteImport.update({
-  id: '/api/live-candles',
-  path: '/api/live-candles',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMarketCandlesRoute = ApiMarketCandlesRouteImport.update({
-  id: '/api/market-candles',
-  path: '/api/market-candles',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiNewsRoute = ApiNewsRouteImport.update({
   id: '/api/news',
   path: '/api/news',
@@ -130,8 +118,6 @@ export interface FileRoutesByFullPath {
   '/scanner': typeof ScannerRoute
   '/api/fear-greed': typeof ApiFearGreedRoute
   '/api/gold-price': typeof ApiGoldPriceRoute
-  '/api/live-candles': typeof ApiLiveCandlesRoute
-  '/api/market-candles': typeof ApiMarketCandlesRoute
   '/api/news': typeof ApiNewsRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
@@ -150,8 +136,6 @@ export interface FileRoutesByTo {
   '/scanner': typeof ScannerRoute
   '/api/fear-greed': typeof ApiFearGreedRoute
   '/api/gold-price': typeof ApiGoldPriceRoute
-  '/api/live-candles': typeof ApiLiveCandlesRoute
-  '/api/market-candles': typeof ApiMarketCandlesRoute
   '/api/news': typeof ApiNewsRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
@@ -171,8 +155,6 @@ export interface FileRoutesById {
   '/scanner': typeof ScannerRoute
   '/api/fear-greed': typeof ApiFearGreedRoute
   '/api/gold-price': typeof ApiGoldPriceRoute
-  '/api/live-candles': typeof ApiLiveCandlesRoute
-  '/api/market-candles': typeof ApiMarketCandlesRoute
   '/api/news': typeof ApiNewsRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
@@ -193,8 +175,6 @@ export interface FileRouteTypes {
     | '/scanner'
     | '/api/fear-greed'
     | '/api/gold-price'
-    | '/api/live-candles'
-    | '/api/market-candles'
     | '/api/news'
     | '/api/admin/action'
     | '/api/admin/requests'
@@ -213,8 +193,6 @@ export interface FileRouteTypes {
     | '/scanner'
     | '/api/fear-greed'
     | '/api/gold-price'
-    | '/api/live-candles'
-    | '/api/market-candles'
     | '/api/news'
     | '/api/admin/action'
     | '/api/admin/requests'
@@ -233,8 +211,6 @@ export interface FileRouteTypes {
     | '/scanner'
     | '/api/fear-greed'
     | '/api/gold-price'
-    | '/api/live-candles'
-    | '/api/market-candles'
     | '/api/news'
     | '/api/admin/action'
     | '/api/admin/requests'
@@ -254,8 +230,6 @@ export interface RootRouteChildren {
   ScannerRoute: typeof ScannerRoute
   ApiFearGreedRoute: typeof ApiFearGreedRoute
   ApiGoldPriceRoute: typeof ApiGoldPriceRoute
-  ApiLiveCandlesRoute: typeof ApiLiveCandlesRoute
-  ApiMarketCandlesRoute: typeof ApiMarketCandlesRoute
   ApiNewsRoute: typeof ApiNewsRoute
   ApiAdminActionRoute: typeof ApiAdminActionRoute
   ApiAdminRequestsRoute: typeof ApiAdminRequestsRoute
@@ -336,20 +310,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGoldPriceRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/live-candles': {
-      id: '/api/live-candles'
-      path: '/api/live-candles'
-      fullPath: '/api/live-candles'
-      preLoaderRoute: typeof ApiLiveCandlesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/market-candles': {
-      id: '/api/market-candles'
-      path: '/api/market-candles'
-      fullPath: '/api/market-candles'
-      preLoaderRoute: typeof ApiMarketCandlesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/news': {
       id: '/api/news'
       path: '/api/news'
@@ -406,8 +366,6 @@ const rootRouteChildren: RootRouteChildren = {
   ScannerRoute: ScannerRoute,
   ApiFearGreedRoute: ApiFearGreedRoute,
   ApiGoldPriceRoute: ApiGoldPriceRoute,
-  ApiLiveCandlesRoute: ApiLiveCandlesRoute,
-  ApiMarketCandlesRoute: ApiMarketCandlesRoute,
   ApiNewsRoute: ApiNewsRoute,
   ApiAdminActionRoute: ApiAdminActionRoute,
   ApiAdminRequestsRoute: ApiAdminRequestsRoute,

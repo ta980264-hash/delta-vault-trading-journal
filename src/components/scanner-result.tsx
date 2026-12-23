@@ -78,7 +78,7 @@ export function ScannerResultCard({
   if (result.verdict === "WAIT" && failedGates.length === 0) failedGates.push("CZT checklist");
   const checks = [
     ["Session open", result.checks.sessionOpen],
-    ["Fresh candle", result.checks.dataFresh],
+    ["Candle freshness", result.checks.dataFresh],
     ["ATR regime", result.checks.volatilityValid],
     ["Level reaction", result.checks.trigger],
     ["Volume aligned", result.checks.volumeAligned],
@@ -110,7 +110,7 @@ export function ScannerResultCard({
         <span className="result-spot-chip-group">
           {result.market.delayed && (
             <span className="result-spot-chip delayed">
-              <i aria-hidden="true" /> DELAYED · WAIT
+              <i aria-hidden="true" /> {t("DELAYED data", "DELAYED data")}
             </span>
           )}
           <span className="result-spot-chip">
@@ -197,8 +197,8 @@ export function ScannerResultCard({
           </span>
           {spot && (
             <span className="result-basis">
-              GC=F {money(spot.futuresClose)} · basis {spot.basis < 0 ? "−" : "+"}
-              {money(Math.abs(spot.basis))} · spot {money(spot.spotPrice)}
+              GC=F {money(spot.futuresClose)} · {t("basis", "basis")} {spot.basis < 0 ? "−" : "+"}
+              {money(Math.abs(spot.basis))} · {t("spot", "spot")} {money(spot.spotPrice)}
             </span>
           )}
         </div>
@@ -405,10 +405,14 @@ function ResultZoneChart({
   levelsAt: { poc: number; vah: number; val: number };
   timeframe: string;
 }) {
+  const { t } = useLanguage();
   if (!candles.length) {
     return (
       <div className="result-chart-empty">
-        Spot-adjusted candle snapshot unavailable for this saved result.
+        {t(
+          "Spot-adjusted candle snapshot unavailable for this saved result.",
+          "ဤသိမ်းထားသော ရလဒ်အတွက် spot-adjusted candle snapshot မရနိုင်ပါ။",
+        )}
       </div>
     );
   }
@@ -615,8 +619,8 @@ function checkLabel(label: string, t: (english: string, burmese: string) => stri
   switch (label) {
     case "Session open":
       return t(label, "Session ဖွင့်နေခြင်း");
-    case "Fresh candle":
-      return t(label, "Candle အသစ် / DELAYED မဟုတ်ခြင်း");
+    case "Candle freshness":
+      return t(label, "Candle အသစ်စစ်ဆေးမှု");
     case "ATR regime":
       return t(label, "ATR regime");
     case "Level reaction":

@@ -51,4 +51,15 @@ describe("Redesigned scanner result", () => {
       }),
     ).toBeInTheDocument();
   });
+
+  it("labels delayed input without forcing a WAIT verdict", () => {
+    const result = buildScanResponse({ delayed: true, basis: 12.5 });
+    render(
+      <ScannerResultCard result={result} onSave={() => {}} isSaving={false} isSaved={false} />,
+    );
+
+    expect(screen.getByText("BUY")).toBeInTheDocument();
+    expect(screen.getByText("DELAYED data")).toBeInTheDocument();
+    expect(screen.queryByText(/DELAYED · WAIT/)).not.toBeInTheDocument();
+  });
 });

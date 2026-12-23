@@ -5,15 +5,15 @@ import {
   buildScannerInsights,
   candlesToSpot,
   computeBasis,
+  isScannerScanTimeframe,
   SCANNER_TIMEFRAMES,
   type ScannerScanResponse,
   type ScannerTimeframe,
   type SpotMeta,
 } from "@/lib/scanner-analysis";
 import { getMarketSession } from "@/lib/market-session";
-import { fetchGoldCandles } from "@/lib/market-data.server";
+import { fetchGoldCandles, MarketDataError } from "@/lib/market-data.server";
 import { fetchSpotQuote } from "@/lib/spot-price.server";
-import { OandaFeedError } from "@/lib/oanda.server";
 import { getScannerSubscriptionAccess } from "@/lib/subscription-admin.server";
 import { getNewsPayload } from "@/routes/api.news";
 
@@ -178,9 +178,18 @@ export const Route = createFileRoute("/api/scanner/analyze")({
           return attemptResponse(attemptId, reason, reason, 400);
         }
 
+        const requestedTimeframe: ScannerTimeframe = parsed.timeframe ?? "15M";
+        if (!isScannerScanTimeframe(requestedTimeframe)) {
+          const reason = "Live data required";
+          const message =
+            "Live data required: 1M and 5M are chart-only. Scan 15M or higher using DELAYED data.";
+          logScannerAttempt(attemptId, userId, mode, "rejected", reason);
+          return attemptResponse(attemptId, reason, message, 422, subscription);
+        }
+
         const signal = AbortSignal.any([request.signal, deadline]);
         try {
-          const timeframe: ScannerTimeframe = parsed.timeframe ?? "15M";
+          const timeframe = requestedTimeframe;
           const [candleResult, newsResult, spotResult] = await Promise.allSettled([
             fetchGoldCandles(timeframe, signal),
             getNewsPayload(signal),
@@ -190,8 +199,11 @@ export const Route = createFileRoute("/api/scanner/analyze")({
           if (candleResult.status === "rejected") {
             const error = candleResult.reason;
             const message = error instanceof Error ? error.message : "";
-            if (error instanceof OandaFeedError || message.includes("OANDA")) {
-              throw new Error(message || "OANDA feed unavailable");
+            if (error instanceof MarketDataError && error.code === "live_data_required") {
+              throw error;
+            }
+            if (error instanceof MarketDataError) {
+              throw new Error(message || "Live market data is unavailable");
             }
             const reason = message.includes("OHLCV feed timeout")
               ? "OHLCV feed timeout"
@@ -269,11 +281,8 @@ export const Route = createFileRoute("/api/scanner/analyze")({
             activeSession: active.name,
             timeframe,
             basisOffset: basis,
-            marketSource:
-              candleFeed.provider === "oanda"
-                ? candleFeed.source
-                : "Yahoo Finance GC=F · converted to XAUUSD spot with the live futures–spot basis (delayed upstream feed)",
-            ...(candleFeed.provider === "oanda" ? { delayed: candleFeed.delayed } : {}),
+            marketSource: candleFeed.source,
+            delayed: candleFeed.delayed,
             ...(enginePlan ? { plan: enginePlan } : {}),
             ...(parsed.mode === "screenshot" && parsed.cvdBias ? { cvdBias: parsed.cvdBias } : {}),
             ...(parsed.mode === "screenshot" && parsed.session
