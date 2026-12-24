@@ -68,6 +68,7 @@ export type ScannerSubscriptionState = {
 type ScannerAccess = {
   user: User;
   subscription: ScannerSubscriptionState;
+  database: SupabaseClient;
 };
 
 type ScannerSubscriptionRecord = {
@@ -161,7 +162,7 @@ export async function getScannerSubscriptionAccess(request: Request): Promise<Sc
     };
 
   const subscription = resolveScannerSubscriptionState(records ?? []);
-  return { access: { user: authData.user, subscription } };
+  return { access: { user: authData.user, subscription, database } };
 }
 
 export async function requireActiveSubscriber(

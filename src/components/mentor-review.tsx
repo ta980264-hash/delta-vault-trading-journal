@@ -1,16 +1,84 @@
 import { Link } from "@tanstack/react-router";
-import { CalendarDays, LockKeyhole, Sparkles } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { Bot, CalendarDays, LoaderCircle, LockKeyhole, RefreshCw, Sparkles } from "lucide-react";
 import { useVaultAccount } from "@/components/subscriptions";
+import { MentorWeeklyReviewView } from "@/components/mentor-content";
 import { localDateKey, useTrades } from "@/lib/trades";
 import { useLanguage, useRecordLabel } from "@/lib/i18n";
+import { getSupabaseClient } from "@/lib/supabase";
+import {
+  fetchSavedWeeklyReview,
+  requestWeeklyMentor,
+  type MentorWeeklyOutcome,
+} from "@/lib/mentor-client";
+import {
+  localTimezoneOffsetMinutes,
+  mentorWeeklyWindow,
+  MINIMUM_JOURNAL_DAYS,
+  weeklyMentorFingerprint,
+} from "@/lib/mentor-review";
 
-const minimumJournalDays = 7;
+const minimumJournalDays = MINIMUM_JOURNAL_DAYS;
 
 export function MentorReview() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const recordLabel = useRecordLabel();
   const trades = useTrades();
   const { activeSubscription, loading, subscriptionLoading, user } = useVaultAccount();
+  const queryClient = useQueryClient();
+  const supabase = getSupabaseClient();
+  const timezoneOffset = localTimezoneOffsetMinutes();
+  const weeklyWindow = useMemo(
+    () => mentorWeeklyWindow(trades, timezoneOffset),
+    [trades, timezoneOffset],
+  );
+  const weeklyFingerprint = useMemo(
+    () => weeklyMentorFingerprint(weeklyWindow.trades),
+    [weeklyWindow],
+  );
+  const [generated, setGenerated] = useState<{
+    language: string;
+    outcome: MentorWeeklyOutcome;
+  } | null>(null);
+  const [mentorError, setMentorError] = useState("");
+  const [pending, setPending] = useState(false);
+  const canUseMentor = Boolean(user && activeSubscription && supabase);
+  const hasEnoughDays = weeklyWindow.dayKeys.length >= minimumJournalDays;
+
+  const savedQuery = useQuery({
+    queryKey: ["mentor-review-weekly", weeklyWindow.weekStart, language],
+    enabled: canUseMentor && hasEnoughDays,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: () => fetchSavedWeeklyReview(weeklyWindow.weekStart, language),
+  });
+
+  async function generateWeeklyReview() {
+    setPending(true);
+    setMentorError("");
+    try {
+      const outcome = await requestWeeklyMentor(localTimezoneOffsetMinutes(), language);
+      setGenerated({ language, outcome });
+      if (outcome.source === "ai") {
+        await queryClient.invalidateQueries({
+          queryKey: ["mentor-review-weekly", weeklyWindow.weekStart, language],
+        });
+      }
+    } catch (error) {
+      setMentorError(
+        error instanceof Error
+          ? error.message
+          : t(
+              "The AI mentor is temporarily unavailable. Try again shortly.",
+              "AI mentor ခေတ္တ မရနိုင်ပါ။ ခဏစောင့်ပြီး ထပ်စမ်းပါ။",
+            ),
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
   const journalDays = [
     ...new Set(trades.map((trade) => localDateKey(new Date(trade.tradedAt)))),
   ].sort();
@@ -139,6 +207,24 @@ export function MentorReview() {
               "Trade တိုင်းမတိုင်မီ သင့်စိတ်ခံစားမှုနှင့် planned R:R ကို ဆက်မှတ်တမ်းတင်ပါ၊ နောက် session မတိုင်မီ မှတ်စုများကို ပြန်ကြည့်ပါ။",
             );
 
+  const saved = savedQuery.data ?? null;
+  const savedIsStale = Boolean(saved) && saved!.row.fingerprint !== weeklyFingerprint;
+  const activeOutcome = generated?.language === language ? generated.outcome : null;
+  const showSaved = Boolean(saved && !savedIsStale && !activeOutcome);
+  const displayContent = activeOutcome?.content ?? (showSaved ? saved!.content : null);
+  const displaySource = activeOutcome?.source ?? (showSaved ? saved!.row.source : null);
+  const displaySavedAt =
+    activeOutcome?.savedAt ?? (showSaved ? (saved!.row.updated_at ?? saved!.row.created_at) : null);
+  const displayNotice = activeOutcome?.notice ?? null;
+  const reviewLocked = Boolean(activeOutcome || showSaved);
+  const mentorButtonLabel = pending
+    ? t("AI mentor is reviewing your week…", "AI mentor က သင့်အပတ်ကို သုံးသပ်နေသည်…")
+    : reviewLocked
+      ? t("Weekly AI review saved — not regenerated", "Weekly AI review သိမ်းထားပြီး — ပြန်မထုတ်ပါ")
+      : savedIsStale
+        ? t("Update weekly AI review", "Weekly AI review အသစ်ထုတ်ရန်")
+        : t("Generate weekly AI review", "Weekly AI review ထုတ်ရန်");
+
   return (
     <section className="glass mentor-review" aria-labelledby="mentor-review-title">
       <div className="row">
@@ -217,6 +303,85 @@ export function MentorReview() {
         </span>
         <p>{nextStep}</p>
       </div>
+
+      <div className="mentor-ai">
+        <div className="row mentor-ai-head">
+          <div className="section-label">
+            <Bot size={16} /> {t("Weekly AI mentor review", "အပတ်စဉ် AI mentor review")}
+          </div>
+          <span className="tiny-badge">
+            {t("3 RULES + LAST WEEK CHECK", "စည်းမျဉ်း ၃ ခု + ယမန်အပတ် စစ်ဆေးချက်")}
+          </span>
+        </div>
+        <p className="caption">
+          {t(
+            "A Gemini-powered mentor reads these seven journal days, writes three rules for next week and checks last week's rules against this week's trades. Results are saved and only regenerated when your journal changes or you ask to update.",
+            "Gemini-powered mentor သည် ဤဂျာနယ်ရက် ခုနစ်ရက်ကို ဖတ်ပြီး နောက်အပတ်အတွက် စည်းမျဉ်း ၃ ခု ရေးကာ ယမန်အပတ် စည်းမျဉ်းများကို ယခုအပတ် trade များနှင့် စစ်ဆေးသည်။ ရလဒ်များကို သိမ်းထားပြီး ဂျာနယ်ပြောင်းလဲသည့်အခါ သို့မဟုတ် ပြန်ထုတ်ရန် တောင်းဆိုသည့်အခါသာ ပြန်ထုတ်သည်။",
+          )}
+        </p>
+        {!user ? (
+          <p className="journal-mentor-locked">
+            <LockKeyhole size={12} aria-hidden="true" />{" "}
+            {t(
+              "Sign in to generate the weekly AI mentor review.",
+              "Weekly AI mentor review ထုတ်ရန် sign in လုပ်ပါ။",
+            )}
+          </p>
+        ) : (
+          <div className="mentor-ai-actions">
+            <button
+              type="button"
+              className="secondary-button mentor-ai-button"
+              onClick={() => void generateWeeklyReview()}
+              disabled={pending || reviewLocked}
+            >
+              {pending ? (
+                <LoaderCircle size={14} className="journal-spin" aria-hidden="true" />
+              ) : savedIsStale ? (
+                <RefreshCw size={14} aria-hidden="true" />
+              ) : (
+                <Sparkles size={14} aria-hidden="true" />
+              )}
+              {mentorButtonLabel}
+            </button>
+            {activeOutcome?.remaining !== null && activeOutcome?.remaining !== undefined && (
+              <small className="journal-mentor-quota">
+                {t(
+                  `${activeOutcome.remaining} of ${activeOutcome.limit} weekly AI reviews left today (UTC).`,
+                  `ယနေ့ weekly AI review ${activeOutcome.limit} ခုအနက် ${activeOutcome.remaining} ခု ကျန်သေးသည် (UTC)။`,
+                )}
+              </small>
+            )}
+            {savedIsStale && !activeOutcome && (
+              <p className="mentor-notice" role="status">
+                {t(
+                  "Your journal changed since the saved weekly review. Update it to include the new trades.",
+                  "ဂျာနယ်ပြောင်းလဲသွားသဖြင့် သိမ်းထားသော review ဟောင်းဖြစ်နေသည်။ Trade အသစ်များ ပါဝင်ရန် review ကို အပ်ဒိတ်လုပ်ပါ။",
+                )}
+              </p>
+            )}
+          </div>
+        )}
+        {savedQuery.isFetching && !displayContent && (
+          <p className="caption" role="status">
+            {t("Loading saved weekly review…", "သိမ်းထားသော weekly review ကို ရယူနေသည်…")}
+          </p>
+        )}
+        {mentorError && (
+          <p className="journal-delete-error" role="alert">
+            {mentorError}
+          </p>
+        )}
+        {displayContent && displaySource && (
+          <MentorWeeklyReviewView
+            content={displayContent}
+            source={displaySource}
+            savedAt={displaySavedAt}
+            notice={displayNotice}
+          />
+        )}
+      </div>
+
       <p className="caption">
         {t(
           "Descriptive prompts from your journal only—not financial advice or a prediction.",

@@ -19,6 +19,7 @@ import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ScannerRouteImport } from './routes/scanner'
 import { Route as ApiFearGreedRouteImport } from './routes/api.fear-greed'
 import { Route as ApiGoldPriceRouteImport } from './routes/api.gold-price'
+import { Route as ApiMentorRouteImport } from './routes/api.mentor'
 import { Route as ApiNewsRouteImport } from './routes/api.news'
 import { Route as ApiAdminActionRouteImport } from './routes/api.admin.action'
 import { Route as ApiAdminRequestsRouteImport } from './routes/api.admin.requests'
@@ -76,6 +77,11 @@ const ApiGoldPriceRoute = ApiGoldPriceRouteImport.update({
   path: '/api/gold-price',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMentorRoute = ApiMentorRouteImport.update({
+  id: '/api/mentor',
+  path: '/api/mentor',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiNewsRoute = ApiNewsRouteImport.update({
   id: '/api/news',
   path: '/api/news',
@@ -118,6 +124,7 @@ export interface FileRoutesByFullPath {
   '/scanner': typeof ScannerRoute
   '/api/fear-greed': typeof ApiFearGreedRoute
   '/api/gold-price': typeof ApiGoldPriceRoute
+  '/api/mentor': typeof ApiMentorRoute
   '/api/news': typeof ApiNewsRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
@@ -136,6 +143,7 @@ export interface FileRoutesByTo {
   '/scanner': typeof ScannerRoute
   '/api/fear-greed': typeof ApiFearGreedRoute
   '/api/gold-price': typeof ApiGoldPriceRoute
+  '/api/mentor': typeof ApiMentorRoute
   '/api/news': typeof ApiNewsRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
@@ -155,6 +163,7 @@ export interface FileRoutesById {
   '/scanner': typeof ScannerRoute
   '/api/fear-greed': typeof ApiFearGreedRoute
   '/api/gold-price': typeof ApiGoldPriceRoute
+  '/api/mentor': typeof ApiMentorRoute
   '/api/news': typeof ApiNewsRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
@@ -175,6 +184,7 @@ export interface FileRouteTypes {
     | '/scanner'
     | '/api/fear-greed'
     | '/api/gold-price'
+    | '/api/mentor'
     | '/api/news'
     | '/api/admin/action'
     | '/api/admin/requests'
@@ -193,6 +203,7 @@ export interface FileRouteTypes {
     | '/scanner'
     | '/api/fear-greed'
     | '/api/gold-price'
+    | '/api/mentor'
     | '/api/news'
     | '/api/admin/action'
     | '/api/admin/requests'
@@ -211,6 +222,7 @@ export interface FileRouteTypes {
     | '/scanner'
     | '/api/fear-greed'
     | '/api/gold-price'
+    | '/api/mentor'
     | '/api/news'
     | '/api/admin/action'
     | '/api/admin/requests'
@@ -230,6 +242,7 @@ export interface RootRouteChildren {
   ScannerRoute: typeof ScannerRoute
   ApiFearGreedRoute: typeof ApiFearGreedRoute
   ApiGoldPriceRoute: typeof ApiGoldPriceRoute
+  ApiMentorRoute: typeof ApiMentorRoute
   ApiNewsRoute: typeof ApiNewsRoute
   ApiAdminActionRoute: typeof ApiAdminActionRoute
   ApiAdminRequestsRoute: typeof ApiAdminRequestsRoute
@@ -310,6 +323,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGoldPriceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mentor': {
+      id: '/api/mentor'
+      path: '/api/mentor'
+      fullPath: '/api/mentor'
+      preLoaderRoute: typeof ApiMentorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/news': {
       id: '/api/news'
       path: '/api/news'
@@ -366,6 +386,7 @@ const rootRouteChildren: RootRouteChildren = {
   ScannerRoute: ScannerRoute,
   ApiFearGreedRoute: ApiFearGreedRoute,
   ApiGoldPriceRoute: ApiGoldPriceRoute,
+  ApiMentorRoute: ApiMentorRoute,
   ApiNewsRoute: ApiNewsRoute,
   ApiAdminActionRoute: ApiAdminActionRoute,
   ApiAdminRequestsRoute: ApiAdminRequestsRoute,

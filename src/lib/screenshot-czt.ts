@@ -20,12 +20,20 @@ export const screenshotCandleSchema = z
   })
   .strict();
 
+const screenshotSwingLevelsSchema = z
+  .array(z.number().finite().positive().max(1_000_000))
+  .max(8)
+  .nullable()
+  .optional();
+
 export const screenshotReadSchema = z
   .object({
     readable: z.boolean(),
     symbol: z.string().max(80).nullable(),
     timeframe: z.string().max(24).nullable(),
     price: z.number().finite().positive().max(1_000_000).nullable(),
+    swingHighs: screenshotSwingLevelsSchema,
+    swingLows: screenshotSwingLevelsSchema,
     candles: z.array(screenshotCandleSchema).max(80),
     notes: z.array(z.string().max(240)).max(6).nullable(),
   })
@@ -33,6 +41,20 @@ export const screenshotReadSchema = z
 
 export type ScreenshotCandle = z.infer<typeof screenshotCandleSchema>;
 export type ScreenshotRead = z.infer<typeof screenshotReadSchema>;
+
+export type ScreenshotMarketAnalysis = {
+  trend: "bullish" | "bearish" | "ranging" | "unclear";
+  trendText: string;
+  trendTextMy: string;
+  levelsText: string;
+  levelsTextMy: string;
+  liquidityText: string;
+  liquidityTextMy: string;
+  waitFor: string;
+  waitForMy: string;
+  swingHighs: number[];
+  swingLows: number[];
+};
 
 export type ScreenshotVerifiableChecks = {
   imageReadable: boolean;
@@ -64,6 +86,7 @@ export type ScreenshotEstimateMeta = {
   unverified: string[];
   checks: ScreenshotVerifiableChecks;
   read: ScreenshotRead;
+  market?: ScreenshotMarketAnalysis;
 };
 
 export type ScreenshotScanResponse = ScannerScanResponse & {
@@ -186,6 +209,94 @@ function validateCandles(
     }
   }
   return { candles };
+}
+
+const signedPercent = (value: number) => `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(2)}%`;
+
+function sanitizeSwingLevels(
+  raw: unknown,
+  visibleLow: number,
+  visibleHigh: number,
+  atr: number,
+  order: "desc" | "asc",
+): number[] {
+  if (!Array.isArray(raw) || atr <= 0 || !(visibleHigh > visibleLow)) return [];
+  const tolerance = Math.max(atr * 0.5, visibleHigh * 0.0005);
+  const seen = new Set<number>();
+  const accepted: number[] = [];
+  for (const item of raw) {
+    if (typeof item !== "number" || !Number.isFinite(item)) continue;
+    // A swing level the model reports outside the visible chart range cannot be verified.
+    if (item < visibleLow - tolerance || item > visibleHigh + tolerance) continue;
+    const value = round(item, 2);
+    if (seen.has(value)) continue;
+    seen.add(value);
+    accepted.push(value);
+  }
+  accepted.sort((left, right) => (order === "desc" ? right - left : left - right));
+  return accepted.slice(0, 4);
+}
+
+function trendFromCandles(
+  candles: ScreenshotCandle[],
+  atr: number,
+): ScreenshotMarketAnalysis["trend"] {
+  if (candles.length < 12 || atr <= 0) return "unclear";
+  const recent = candles.slice(-24);
+  const closes = recent.map((candle) => candle.close);
+  const count = closes.length;
+  const meanX = (count - 1) / 2;
+  const meanY = closes.reduce((sum, value) => sum + value, 0) / count;
+  let covariance = 0;
+  let variance = 0;
+  for (let index = 0; index < count; index += 1) {
+    covariance += (index - meanX) * (closes[index]! - meanY);
+    variance += (index - meanX) ** 2;
+  }
+  const slope = variance > 0 ? covariance / variance : 0;
+  const moveInAtr = (slope * (count - 1)) / atr;
+  const half = Math.floor(recent.length / 2);
+  const firstHalf = recent.slice(0, half);
+  const secondHalf = recent.slice(recent.length - half);
+  const priorHigh = Math.max(...firstHalf.map((candle) => candle.high));
+  const priorLow = Math.min(...firstHalf.map((candle) => candle.low));
+  const recentHigh = Math.max(...secondHalf.map((candle) => candle.high));
+  const recentLow = Math.min(...secondHalf.map((candle) => candle.low));
+  const higherHigh = recentHigh > priorHigh;
+  const higherLow = recentLow > priorLow;
+  const lowerHigh = recentHigh < priorHigh;
+  const lowerLow = recentLow < priorLow;
+  if (moveInAtr >= 0.85 && !(lowerHigh && lowerLow)) return "bullish";
+  if (moveInAtr <= -0.85 && !(higherHigh && higherLow)) return "bearish";
+  if (higherHigh && higherLow) return "bullish";
+  if (lowerHigh && lowerLow) return "bearish";
+  return "ranging";
+}
+
+function equalLevelClusters(
+  candles: ScreenshotCandle[],
+  atr: number,
+): { equalHighs: number | null; equalLows: number | null } {
+  if (candles.length < 6 || atr <= 0) return { equalHighs: null, equalLows: null };
+  // The latest candle is excluded: a swept extreme is liquidity already taken, not resting.
+  const prior = candles.slice(0, -1);
+  const tolerance = atr * 0.18;
+  const highs = prior.map((candle) => candle.high);
+  const lows = prior.map((candle) => candle.low);
+  const maxHigh = Math.max(...highs);
+  const minLow = Math.min(...lows);
+  const highCluster = highs.filter((value) => Math.abs(value - maxHigh) <= tolerance);
+  const lowCluster = lows.filter((value) => Math.abs(value - minLow) <= tolerance);
+  return {
+    equalHighs:
+      highCluster.length >= 2
+        ? round(highCluster.reduce((sum, value) => sum + value, 0) / highCluster.length, 2)
+        : null,
+    equalLows:
+      lowCluster.length >= 2
+        ? round(lowCluster.reduce((sum, value) => sum + value, 0) / lowCluster.length, 2)
+        : null,
+  };
 }
 
 export function evaluateScreenshotCzt(input: {
@@ -526,37 +637,183 @@ export function evaluateScreenshotCzt(input: {
     volume: 0,
   }));
 
+  const readSwingHighs = sanitizeSwingLevels(read.swingHighs, visibleLow, visibleHigh, atr, "desc");
+  const readSwingLows = sanitizeSwingLevels(read.swingLows, visibleLow, visibleHigh, atr, "asc");
+  const trend = trendFromCandles(candles, atr);
+  const { equalHighs, equalLows } = equalLevelClusters(candles, atr);
+  const recentWindow = candles.slice(-24);
+  const windowFirst = recentWindow[0] ?? null;
+  const windowLast = recentWindow.at(-1) ?? null;
+  const windowChangePct =
+    windowFirst && windowLast && windowFirst.close > 0
+      ? ((windowLast.close - windowFirst.close) / windowFirst.close) * 100
+      : 0;
+  const hasStructure = candles.length >= 12 && atr > 0 && Boolean(last);
+
+  const trendText =
+    trend === "unclear" || !windowFirst || !windowLast
+      ? "Trend is unclear: fewer than 12 legible candles or the visible range is too small to measure, so no direction is inferred."
+      : trend === "bullish"
+        ? `Trend is bullish: over the last ${recentWindow.length} visible candles price moved ${signedPercent(windowChangePct)} (close ${fmt(windowFirst.close)} → ${fmt(windowLast.close)}), holding above the prior swing low ${fmt(swingLow)}.`
+        : trend === "bearish"
+          ? `Trend is bearish: over the last ${recentWindow.length} visible candles price moved ${signedPercent(windowChangePct)} (close ${fmt(windowFirst.close)} → ${fmt(windowLast.close)}), staying below the prior swing high ${fmt(swingHigh)}.`
+          : `Trend is ranging: price moved ${signedPercent(windowChangePct)} net across the last ${recentWindow.length} visible candles and is chopping inside ${fmt(visibleLow)}–${fmt(visibleHigh)} without a sustained higher-high/higher-low or lower-high/lower-low sequence.`;
+  const trendTextMy =
+    trend === "unclear" || !windowFirst || !windowLast
+      ? "လမ်းကြောင်းကို မသတ်မှတ်နိုင်ပါ — ဖတ်နိုင်သော candle 12 ခု မပြည့်ခြင်း သို့မဟုတ် အကွာအဝေး မလုံလောက်ခြင်းကြောင့် ဦးတည်ချက်ကို မခန့်မှန်းပါ။"
+      : trend === "bullish"
+        ? `လမ်းကြောင်းသည် Bullish ဖြစ်သည် — မြင်ရသော နောက်ဆုံး candle ${recentWindow.length} ခုအတွင်း ဈေးသည် ${signedPercent(windowChangePct)} ရွေ့ခဲ့ပြီး (close ${fmt(windowFirst.close)} → ${fmt(windowLast.close)})၊ ယခင် swing low ${fmt(swingLow)} အပေါ်တွင် ရပ်တည်နေသည်။`
+        : trend === "bearish"
+          ? `လမ်းကြောင်းသည် Bearish ဖြစ်သည် — မြင်ရသော နောက်ဆုံး candle ${recentWindow.length} ခုအတွင်း ဈေးသည် ${signedPercent(windowChangePct)} ရွေ့ခဲ့ပြီး (close ${fmt(windowFirst.close)} → ${fmt(windowLast.close)})၊ ယခင် swing high ${fmt(swingHigh)} အောက်တွင် နေသည်။`
+          : `လမ်းကြောင်းသည် ဘေးတိုက် (Ranging) ဖြစ်သည် — candle ${recentWindow.length} ခုအတွင်း အသားတင် ${signedPercent(windowChangePct)} သာ ရွေ့ပြီး ${fmt(visibleLow)}–${fmt(visibleHigh)} အတွင်း ယိမ်းနေသည်။ အဆက်မပြတ် higher-high/higher-low သို့မဟုတ် lower-high/lower-low မရှိပါ။`;
+
+  const listText = (values: number[]) => (values.length ? values.map(fmt).join(", ") : "none");
+  const hasMarkedSwing = readSwingHighs.length > 0 || readSwingLows.length > 0;
+  const levelsText = last
+    ? `Prior swing high ${fmt(swingHigh)} / swing low ${fmt(swingLow)} measured from the visible candles. ${
+        hasMarkedSwing
+          ? `AI-marked swing highs: ${listText(readSwingHighs)}; AI-marked swing lows: ${listText(readSwingLows)}.`
+          : "No swing levels were clearly marked in the image, so only candle-derived pivots are used."
+      } Latest candle ${fmt(last.low)}–${fmt(last.high)}; visible range ${fmt(visibleLow)}–${fmt(visibleHigh)}.`
+    : "No visible price levels could be mapped from the screenshot.";
+  const levelsTextMy = last
+    ? `မြင်ရသော candle များမှ တွက်ထားသော ယခင် swing high ${fmt(swingHigh)} / swing low ${fmt(swingLow)}။ ${
+        hasMarkedSwing
+          ? `AI မှတ်ထားသော swing high များ — ${listText(readSwingHighs)}; swing low များ — ${listText(readSwingLows)}။`
+          : "ပုံတွင် swing level များကို ရှင်းလင်းစွာ မမှတ်ထားသဖြင့် candle မှ တွက်ထားသော pivot များကိုသာ သုံးထားသည်။"
+      } နောက်ဆုံး candle ${fmt(last.low)}–${fmt(last.high)}၊ မြင်ရသော အကွာအဝေး ${fmt(visibleLow)}–${fmt(visibleHigh)}။`
+    : "Screenshot မှ ဈေး level များကို မဖတ်နိုင်ပါ။";
+
+  const restingText =
+    equalHighs !== null && equalLows !== null
+      ? `Resting liquidity: equal highs near ${fmt(equalHighs)} (buy-side) and equal lows near ${fmt(equalLows)} (sell-side).`
+      : equalHighs !== null
+        ? `Resting liquidity: equal highs near ${fmt(equalHighs)} (buy-side); no equal lows are visible.`
+        : equalLows !== null
+          ? `Resting liquidity: equal lows near ${fmt(equalLows)} (sell-side); no equal highs are visible.`
+          : hasStructure
+            ? `No equal highs or equal lows are visible; the nearest pools are the prior swing high ${fmt(swingHigh)} (buy-side) and prior swing low ${fmt(swingLow)} (sell-side).`
+            : "Liquidity cannot be mapped from the image.";
+  const restingTextMy =
+    equalHighs !== null && equalLows !== null
+      ? `အနားယူနေသော liquidity — ${fmt(equalHighs)} အနီး equal highs (buy-side) နှင့် ${fmt(equalLows)} အနီး equal lows (sell-side)။`
+      : equalHighs !== null
+        ? `အနားယူနေသော liquidity — ${fmt(equalHighs)} အနီး equal highs (buy-side) သာ ရှိပြီး equal lows မမြင်ရပါ။`
+        : equalLows !== null
+          ? `အနားယူနေသော liquidity — ${fmt(equalLows)} အနီး equal lows (sell-side) သာ ရှိပြီး equal highs မမြင်ရပါ။`
+          : hasStructure
+            ? `equal high/low မမြင်ရပါ။ အနီးဆုံး liquidity မှာ ယခင် swing high ${fmt(swingHigh)} (buy-side) နှင့် swing low ${fmt(swingLow)} (sell-side) ဖြစ်သည်။`
+            : "ပုံမှ liquidity ကို မဖတ်နိုင်ပါ။";
+  const sweepText = sweepDown
+    ? `The latest candle swept the prior swing low ${fmt(swingLow)} and closed back above it, taking sell-side liquidity.`
+    : sweepUp
+      ? `The latest candle swept the prior swing high ${fmt(swingHigh)} and closed back below it, taking buy-side liquidity.`
+      : hasStructure
+        ? "The latest candle did not sweep either prior swing extreme."
+        : "";
+  const sweepTextMy = sweepDown
+    ? `နောက်ဆုံး candle သည် ယခင် swing low ${fmt(swingLow)} ကို sweep လုပ်ပြီး အပေါ်တွင် ပြန်ပိတ်သွားသည် — sell-side liquidity ကို ယူသွားသည်။`
+    : sweepUp
+      ? `နောက်ဆုံး candle သည် ယခင် swing high ${fmt(swingHigh)} ကို sweep လုပ်ပြီး အောက်တွင် ပြန်ပိတ်သွားသည် — buy-side liquidity ကို ယူသွားသည်။`
+      : hasStructure
+        ? "နောက်ဆုံး candle သည် ယခင် swing အစွန်းနှစ်ခုကို မထိပါ။"
+        : "";
+  const liquidityText = `${restingText}${sweepText ? ` ${sweepText}` : ""}`;
+  const liquidityTextMy = `${restingTextMy}${sweepTextMy ? ` ${sweepTextMy}` : ""}`;
+
+  const invalidationLevel =
+    candidate === "SELL"
+      ? Math.max(last?.high ?? swingHigh, swingHigh)
+      : Math.min(last?.low ?? swingLow, swingLow);
+  let waitFor: string;
+  let waitForMy: string;
+  if (!read.readable) {
+    waitFor =
+      "WAIT — upload a clear TradingView screenshot that shows the XAUUSD ticker, the timeframe, the price axis and at least 12 candles.";
+    waitForMy =
+      "WAIT — XAUUSD ticker, timeframe, ဈေး axis နှင့် candle 12 ခုအထက် ရှင်းလင်းစွာ မြင်ရသော TradingView screenshot ကို တင်ပါ။";
+  } else if (!symbolMatches) {
+    waitFor = symbol
+      ? `WAIT — the screenshot shows ${symbol}, not XAUUSD. Upload a fresh XAUUSD ${timeframe} chart; no trade plan is issued for another symbol.`
+      : "WAIT — the ticker could not be read. Upload a screenshot with the XAUUSD ticker visible; no trade plan is issued without it.";
+    waitForMy = symbol
+      ? `WAIT — screenshot တွင် ${symbol} ဖြစ်ပြီး XAUUSD မဟုတ်ပါ။ XAUUSD ${timeframe} chart အသစ်တင်ပါ။ အခြား symbol အတွက် trade အစီအစဉ် မထုတ်ပါ။`
+      : "WAIT — ticker ကို မဖတ်နိုင်ပါ။ XAUUSD ticker မြင်ရသော screenshot တင်ပါ။ ၎င်းမရှိဘဲ trade အစီအစဉ် မထုတ်ပါ။";
+  } else if (!timeframeMatches) {
+    waitFor = readTimeframe
+      ? `WAIT — the screenshot is ${readTimeframe} but this page is set to ${timeframe}. Switch the chart to ${timeframe} or change the page timeframe, then upload again.`
+      : `WAIT — the chart timeframe could not be read, so it cannot be matched to ${timeframe}. Upload a screenshot with the timeframe label visible.`;
+    waitForMy = readTimeframe
+      ? `WAIT — screenshot သည် ${readTimeframe} ဖြစ်ပြီး ဤစာမျက်နှာသည် ${timeframe} ဖြစ်သည်။ Chart ကို ${timeframe} သို့ ပြောင်းပါ သို့မဟုတ် စာမျက်နှာ timeframe ပြောင်းပြီး ပြန်တင်ပါ။`
+      : `WAIT — chart timeframe ကို မဖတ်နိုင်သဖြင့် ${timeframe} နှင့် မတိုက်ဆိုင်နိုင်ပါ။ Timeframe label မြင်ရသော screenshot တင်ပါ။`;
+  } else if (!hasStructure) {
+    const blocker =
+      blockingReasons[0] ?? "the visible candles are not clear enough for a trade plan.";
+    waitFor = `WAIT — ${blocker} Upload a sharper screenshot showing at least 12 candles and the price axis.`;
+    waitForMy = `WAIT — ${blocker} candle 12 ခုနှင့် ဈေး axis ပါသော ပိုရှင်းသည့် screenshot တင်ပါ။`;
+  } else if (
+    verdict !== "WAIT" &&
+    entry !== null &&
+    stopLoss !== null &&
+    takeProfit !== null &&
+    breakevenAt !== null
+  ) {
+    const planEntry = finalLevels.entry ?? entry;
+    const planStop = finalLevels.stopLoss ?? stopLoss;
+    const planTarget = finalLevels.takeProfit ?? takeProfit;
+    waitFor = `${triggerReason} ${verdict} plan (Screenshot estimate): entry ${fmt(planEntry)}, SL ${fmt(planStop)}, move SL to breakeven at ${fmt(round(breakevenAt, 2))} (+1R), TP ${fmt(planTarget)} (1:${finalLevels.riskReward}). Wait for a candle close that confirms the reaction before entering; skip the plan if a candle closes back through ${fmt(invalidationLevel)}.`;
+    waitForMy = `${verdict} အစီအစဉ် (Screenshot ခန့်မှန်းချက်) — Entry ${fmt(planEntry)}၊ SL ${fmt(planStop)}၊ +1R တွင် SL ကို ${fmt(round(breakevenAt, 2))} သို့ breakeven ရွှေ့ပါ၊ TP ${fmt(planTarget)} (1:${finalLevels.riskReward})။ ဝင်မည့်အခါ candle ပိတ်မှုဖြင့် reaction ကို အတည်ပြုပြီးမှ ဝင်ပါ။ candle သည် ${fmt(invalidationLevel)} ကို ပြန်ဖြတ်ပြီး ပိတ်ပါက အစီအစဉ်ကို ချန်လှပ်ပါ။`;
+  } else {
+    const blocker = blockingReasons[0] ?? "the verifiable CZT rules did not confirm a setup.";
+    waitFor = `WAIT — wait for a confirmed candle close: BUY only if price rejects or sweeps ${fmt(swingLow)} and closes back above it, or closes above ${fmt(swingHigh)} with a strong body; SELL only if price rejects or sweeps ${fmt(swingHigh)} and closes back below it, or closes below ${fmt(swingLow)} with a strong body. Current blocker: ${blocker}`;
+    waitForMy = `WAIT — candle ပိတ်မှု အတည်ပြုချက်ကို စောင့်ပါ — BUY ဝင်ရန် ဈေးသည် ${fmt(swingLow)} ကို ငြင်းပယ်/sweep ပြီး အပေါ်တွင် ပြန်ပိတ်ရမည် သို့မဟုတ် ${fmt(swingHigh)} အပေါ်တွင် ခိုင်မာသော body ဖြင့် ပိတ်ရမည်။ SELL ဝင်ရန် ${fmt(swingHigh)} ကို ငြင်းပယ်/sweep ပြီး အောက်တွင် ပြန်ပိတ်ရမည် သို့မဟုတ် ${fmt(swingLow)} အောက်တွင် ခိုင်မာသော body ဖြင့် ပိတ်ရမည်။ လက်ရှိ တားဆီးချက် — ${blocker}`;
+  }
+
   const sectionReadText = `${symbol ?? "Symbol unreadable"} · ${readTimeframe ?? "timeframe unreadable"} · ${candles.length} candles visible · ${priceNote}. Notes: ${notes.length ? notes.join("; ") : "none"}.`;
-  const sectionLevelsText = last
-    ? `Prior swing high ${fmt(swingHigh)} / low ${fmt(swingLow)}; latest candle ${fmt(last.low)}–${fmt(last.high)}; visible range ${fmt(visibleLow)}–${fmt(visibleHigh)}.`
-    : "No price levels were mapped.";
-  const sectionStructureText = `${triggerReason} Plan: ${verdict === "WAIT" ? "no active entry while the verdict is WAIT." : `Entry ${fmt(finalLevels.entry ?? 0)}, SL ${fmt(finalLevels.stopLoss ?? 0)}, TP ${fmt(finalLevels.takeProfit ?? 0)} — 1:${finalLevels.riskReward}, derived only from visible structure and the ${priceConfirmed ? "confirmed" : "AI-read"} price.`}`;
   const sectionUnverifiedText =
     "Volume, volume-delta, CVD order flow, live USD news and real-time session cannot be verified from a screenshot. They are not treated as passed gates, and no volume or price is invented.";
+  const marketAnalysis: ScreenshotMarketAnalysis = {
+    trend,
+    trendText,
+    trendTextMy,
+    levelsText,
+    levelsTextMy,
+    liquidityText,
+    liquidityTextMy,
+    waitFor,
+    waitForMy,
+    swingHighs: readSwingHighs,
+    swingLows: readSwingLows,
+  };
 
   const analysisSections: AnalysisSection[] = [
     {
       key: "trend",
-      title: "Screenshot read",
-      text: sectionReadText,
-      titleMy: "Screenshot ဖတ်ချက်",
-      textMy: `${symbol ?? "Symbol မဖတ်နိုင်"} · ${readTimeframe ?? "timeframe မဖတ်နိုင်"} · candle ${candles.length} ခု မြင်ရသည် · ${priceNote}။`,
+      title: "Market trend",
+      text: `${sectionReadText} ${trendText}`,
+      titleMy: "ဈေးကွက် လမ်းကြောင်း",
+      textMy: `${symbol ?? "Symbol မဖတ်နိုင်"} · ${readTimeframe ?? "timeframe မဖတ်နိုင်"} · candle ${candles.length} ခု မြင်ရသည် · ${priceNote}။ ${trendTextMy}`,
     },
     {
       key: "keyLevels",
-      title: "Visible levels",
-      text: sectionLevelsText,
-      titleMy: "မြင်နိုင်သော Level များ",
-      textMy: last
-        ? `ယခင် swing high ${fmt(swingHigh)} / low ${fmt(swingLow)}၊ နောက်ဆုံး candle ${fmt(last.low)}–${fmt(last.high)}။`
-        : "Level များ မဖတ်နိုင်ပါ။",
+      title: "Key levels",
+      text: levelsText,
+      titleMy: "အဓိက Level များ",
+      textMy: levelsTextMy,
     },
     {
       key: "liquidity",
-      title: "CZT structure",
-      text: sectionStructureText,
-      titleMy: "CZT ဖွဲ့စည်းပုံ",
-      textMy: `${triggerReason} ${verdict === "WAIT" ? "WAIT ဖြစ်နေသဖြင့် Entry မရှိပါ။" : `Entry ${fmt(finalLevels.entry ?? 0)}၊ SL ${fmt(finalLevels.stopLoss ?? 0)}၊ TP ${fmt(finalLevels.takeProfit ?? 0)} (1:${finalLevels.riskReward}) — မြင်ရသော structure မှသာ တွက်ထားသည်။`}`,
+      title: "Liquidity",
+      text: liquidityText,
+      titleMy: "Liquidity",
+      textMy: liquidityTextMy,
+    },
+    {
+      key: "plan",
+      title: "What to wait for",
+      text: waitFor,
+      titleMy: "ဘာကို စောင့်ရမည်",
+      textMy: waitForMy,
     },
     {
       key: "volume",
@@ -571,7 +828,7 @@ export function evaluateScreenshotCzt(input: {
   const mentorNote =
     verdict === "WAIT"
       ? "Protect capital first: this screenshot estimate failed a verifiable CZT rule or could not be read confidently. Upload a fresh screenshot after the next candle closes. This is not a prediction."
-      : `Screenshot estimate only: price was read by AI vision${priceConfirmed ? " and confirmed by you" : " and is still awaiting your confirmation"}. Keep risk at the planned stop; the target is 3R. Expires after 2 × ${timeframe} candles. This is a rules-based checklist, not a prediction.`;
+      : `Screenshot estimate only: price was read by AI vision${priceConfirmed ? " and confirmed by you" : " and is still awaiting your confirmation"}. Keep risk at the planned stop, move the stop to breakeven at +1R, and let the 3R target run. Expires after 2 × ${timeframe} candles. This is a rules-based checklist, not a prediction.`;
   const mentorBurmese =
     verdict === "WAIT"
       ? `WAIT — screenshot ခန့်မှန်းချက်သည် အတည်ပြုနိုင်သော CZT စည်းမျဉ်း မအောင်မြင်ခြင်း သို့မဟုတ် ပုံကို ရှင်းရှင်းလင်းလင်း မဖတ်နိုင်ခြင်းကြောင့် စောင့်ရန်ဖြစ်သည်။ နောက်ထပ် candle ပိတ်ပြီးနောက် screenshot အသစ်တင်ပါ။ ဤသည်မှာ ခန့်မှန်းချက်မဟုတ်ပါ။`
@@ -655,6 +912,7 @@ export function evaluateScreenshotCzt(input: {
       unverified,
       checks: baseChecks,
       read,
+      market: marketAnalysis,
     },
   };
 }

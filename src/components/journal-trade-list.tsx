@@ -12,6 +12,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { TradeMentor } from "@/components/trade-mentor";
 import { useLanguage, useRecordLabel } from "@/lib/i18n";
 import { useJournalImageUrl } from "@/lib/journal-images";
 import { mistakeTagLabel } from "@/lib/journal-labels";
@@ -220,6 +221,8 @@ function TradeCard({ trade, onEdit, onDelete, onPreview }: TradeCardProps) {
           )}
         </div>
       )}
+
+      <TradeMentor trade={trade} />
 
       {deleteError && (
         <p className="journal-delete-error" role="alert">

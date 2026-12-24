@@ -101,8 +101,49 @@ describe("screenshot estimate CZT engine", () => {
       "trend",
       "keyLevels",
       "liquidity",
+      "plan",
       "volume",
     ]);
+  });
+
+  it("shows trend, levels, liquidity and what to wait for, with BE and a 1:3 plan", () => {
+    const result = evaluate();
+    const market = result.screenshot.market;
+    expect(market).toBeDefined();
+    expect(["bullish", "bearish", "ranging"]).toContain(market!.trend);
+    expect(market!.trendText.length).toBeGreaterThan(20);
+    expect(market!.levelsText).toMatch(/Prior swing high/i);
+    expect(market!.liquidityText.length).toBeGreaterThan(20);
+
+    const sections = new Map(result.analysisSections!.map((section) => [section.key, section]));
+    expect(sections.get("trend")?.title).toBe("Market trend");
+    expect(sections.get("keyLevels")?.title).toBe("Key levels");
+    expect(sections.get("liquidity")?.title).toBe("Liquidity");
+    const plan = sections.get("plan");
+    expect(plan?.title).toBe("What to wait for");
+    expect(plan?.text).toMatch(/entry 3,312\.00/i);
+    expect(plan?.text).toMatch(/breakeven at 3,31\d\.\d{2} \(\+1R\)/);
+    expect(plan?.text).toMatch(/TP .*\(1:3\)/);
+    expect(result.execution.breakevenAt).not.toBeNull();
+  });
+
+  it("explains what to wait for while the verdict is WAIT", () => {
+    const result = evaluate({ read: { timeframe: "1m" } });
+    expect(result.verdict).toBe("WAIT");
+    const plan = result.analysisSections?.find((section) => section.key === "plan");
+    expect(plan?.text).toMatch(/WAIT — the screenshot is 1M/);
+    expect(plan?.textMy).toMatch(/[\u1000-\u109F]/);
+  });
+
+  it("keeps only AI-marked swing levels that fall inside the visible price range", () => {
+    const result = evaluate({
+      read: { swingHighs: [9999, 3312.9], swingLows: [10, 3308.5] },
+    });
+    expect(result.screenshot.market?.swingHighs).toEqual([3312.9]);
+    expect(result.screenshot.market?.swingLows).toEqual([3308.5]);
+    const levels = result.analysisSections?.find((section) => section.key === "keyLevels");
+    expect(levels?.text).toMatch(/AI-marked swing highs: 3,312\.90/);
+    expect(levels?.text).not.toMatch(/9,999/);
   });
 
   it("marks the read price confirmed when the user confirms it and keeps the same expiry", () => {

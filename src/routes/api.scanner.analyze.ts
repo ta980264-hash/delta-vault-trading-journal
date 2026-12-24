@@ -17,6 +17,7 @@ import { getMarketSession } from "@/lib/market-session";
 import { fetchGoldCandles, MarketDataError } from "@/lib/market-data.server";
 import { fetchSpotQuote } from "@/lib/spot-price.server";
 import { getScannerSubscriptionAccess } from "@/lib/subscription-admin.server";
+import { consumeAiQuota, readAiQuota, refundAiQuota } from "@/lib/ai-quota.server";
 import { getNewsPayload } from "@/routes/api.news";
 
 const bodySchema = z
@@ -24,8 +25,15 @@ const bodySchema = z
     mode: z.enum(["automated", "screenshot"]),
     timeframe: z.enum(SCANNER_TIMEFRAMES as [ScannerTimeframe, ...ScannerTimeframe[]]).optional(),
     cvdBias: z.enum(["bullish", "bearish", "neutral"]).optional(),
+    language: z.enum(["en", "my"]).optional(),
   })
   .strict();
+
+function quotaMessage(language: "en" | "my", limit: number) {
+  return language === "my"
+    ? `ယနေ့ (UTC) အတွက် Screenshot scan ${limit} ခု ပြည့်သွားပါပြီ။ နောက်နေ့ 00:00 UTC တွင် ပြန်လည်ရနိုင်မည်ဖြစ်သည်။`
+    : `You have used all ${limit} Screenshot scans for today (UTC). The limit resets at 00:00 UTC.`;
+}
 
 const noStoreHeaders = {
   "Cache-Control": "private, no-store",
@@ -53,9 +61,17 @@ function attemptResponse(
   error: string,
   status: number,
   subscription?: unknown,
+  extras: { errorMy?: string; screenshotQuota?: unknown } = {},
 ) {
   return Response.json(
-    { attemptId, reason, error, ...(subscription ? { subscription } : {}) },
+    {
+      attemptId,
+      reason,
+      error,
+      ...(extras.errorMy ? { errorMy: extras.errorMy } : {}),
+      ...(extras.screenshotQuota ? { screenshotQuota: extras.screenshotQuota } : {}),
+      ...(subscription ? { subscription } : {}),
+    },
     { status, headers: noStoreHeaders },
   );
 }
@@ -84,8 +100,16 @@ export const Route = createFileRoute("/api/scanner/analyze")({
       GET: async ({ request }) => {
         const result = await getScannerSubscriptionAccess(request);
         if ("response" in result) return result.response;
+        const screenshotQuota = await readAiQuota(
+          result.access.database,
+          result.access.user.id,
+          "screenshot_scan",
+        ).catch(() => null);
         return Response.json(
-          { subscription: result.access.subscription },
+          {
+            subscription: result.access.subscription,
+            ...(screenshotQuota ? { screenshotQuota } : {}),
+          },
           { headers: noStoreHeaders },
         );
       },
@@ -115,7 +139,7 @@ export const Route = createFileRoute("/api/scanner/analyze")({
             accessResult.response.status,
           );
         }
-        const { user, subscription } = accessResult.access;
+        const { user, subscription, database } = accessResult.access;
         userId = user.id;
         if (!subscription.active) {
           const reason = "Missing subscription";
@@ -172,6 +196,45 @@ export const Route = createFileRoute("/api/scanner/analyze")({
             return attemptResponse(attemptId, reason, reason, 400);
           }
 
+          const language = parsed.language ?? "en";
+          let quota;
+          try {
+            quota = await consumeAiQuota(database, user.id, "screenshot_scan");
+          } catch {
+            const reason = "Screenshot scan quota unavailable";
+            logScannerAttempt(attemptId, userId, mode, "failed", reason);
+            return attemptResponse(
+              attemptId,
+              reason,
+              "The daily Screenshot scan limit is temporarily unavailable. Try again shortly.",
+              503,
+              subscription,
+              {
+                errorMy:
+                  "Screenshot scan ကန့်သတ်ချက် စစ်ဆေးမှု ခေတ္တမရနိုင်ပါ။ ခဏစောင့်ပြီး ထပ်စမ်းပါ။",
+              },
+            );
+          }
+          if (!quota.allowed) {
+            const reason = "Daily screenshot scan limit reached";
+            logScannerAttempt(attemptId, userId, mode, "rejected", reason);
+            return attemptResponse(
+              attemptId,
+              reason,
+              quotaMessage(language, quota.limit),
+              429,
+              subscription,
+              {
+                errorMy: quotaMessage("my", quota.limit),
+                screenshotQuota: {
+                  limit: quota.limit,
+                  used: quota.limit,
+                  remaining: 0,
+                },
+              },
+            );
+          }
+
           const visionDeadline = AbortSignal.timeout(40_000);
           const signal = AbortSignal.any([request.signal, visionDeadline]);
           try {
@@ -191,6 +254,11 @@ export const Route = createFileRoute("/api/scanner/analyze")({
               ...analysis,
               attemptId,
               candles: analysis.candles.slice(-48),
+              screenshotQuota: {
+                limit: quota.limit,
+                used: quota.limit - quota.remaining,
+                remaining: quota.remaining,
+              },
             };
             const outcome = analysis.verdict === "WAIT" ? "blocked" : "completed";
             const reason =
@@ -198,24 +266,30 @@ export const Route = createFileRoute("/api/scanner/analyze")({
             logScannerAttempt(attemptId, userId, mode, outcome, reason);
             return Response.json(response, { headers: noStoreHeaders });
           } catch (error) {
+            await refundAiQuota(database, user.id, "screenshot_scan");
             const visionError =
               error instanceof ScreenshotVisionError
                 ? error
                 : new ScreenshotVisionError(
                     "AI vision is temporarily unavailable. No signal was issued.",
                     "unavailable",
+                    "AI vision ခေတ္တ မရနိုင်ပါ။ Signal မထုတ်ပါ။",
                   );
             const status = visionError.code === "timeout" ? 504 : 503;
             const reason =
-              visionError.code === "billing_required"
-                ? "Vision billing verification required"
-                : visionError.code === "timeout"
-                  ? "Vision read timeout"
-                  : visionError.code === "invalid_output"
-                    ? "Vision read invalid"
-                    : "Vision provider unavailable";
+              visionError.code === "not_configured"
+                ? "Vision provider not configured"
+                : visionError.code === "rate_limited"
+                  ? "Vision provider rate limited"
+                  : visionError.code === "timeout"
+                    ? "Vision read timeout"
+                    : visionError.code === "invalid_output"
+                      ? "Vision read invalid"
+                      : "Vision provider unavailable";
             logScannerAttempt(attemptId, userId, mode, "failed", reason);
-            return attemptResponse(attemptId, reason, visionError.message, status, subscription);
+            return attemptResponse(attemptId, reason, visionError.message, status, subscription, {
+              errorMy: visionError.messageMy,
+            });
           }
         }
 

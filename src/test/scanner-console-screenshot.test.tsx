@@ -150,6 +150,7 @@ describe("Scanner console · 3M screenshot scan", () => {
       mode: "screenshot",
       timeframe: "3M",
       cvdBias: "neutral",
+      language: "en",
     });
     expect((body.get("image") as File).name).toBe("xauusd-3m.png");
 

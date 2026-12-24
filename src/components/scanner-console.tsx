@@ -36,7 +36,16 @@ import { useLanguage } from "@/lib/i18n";
 
 const supabase = getSupabaseClient();
 
-type ScanResponse = ScannerScanResponse & { screenshot?: ScreenshotEstimateMeta };
+type ScreenshotQuota = {
+  limit: number;
+  used: number;
+  remaining: number;
+  resetAt?: string;
+};
+type ScanResponse = ScannerScanResponse & {
+  screenshot?: ScreenshotEstimateMeta;
+  screenshotQuota?: ScreenshotQuota;
+};
 type ScannerMode = "automated" | "screenshot";
 type SignalOutcome = ScannerSignalRow["outcome"];
 type SubscriptionStatus = {
@@ -44,6 +53,7 @@ type SubscriptionStatus = {
   status: string;
   plan: string | null;
   expiresAt: string | null;
+  screenshotQuota?: ScreenshotQuota;
 };
 type ScanAttempt = {
   attemptId: string;
@@ -69,7 +79,7 @@ const dateTime = (value: string) =>
 
 export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimeframe }) {
   const queryClient = useQueryClient();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const scanAvailable = isScannerScanTimeframe(timeframe);
   const automatedDisabledCopy = t(
     "Automated scan is disabled on 1M, 3M and 5M. Use Screenshot scan, or choose 15M or higher to scan with DELAYED data.",
@@ -190,11 +200,15 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
       });
       const payload = (await response.json().catch(() => ({}))) as {
         subscription?: SubscriptionStatus;
+        screenshotQuota?: ScreenshotQuota;
         error?: string;
       };
       if (!response.ok || !payload.subscription)
         throw new Error(payload.error ?? "Subscription status is unavailable.");
-      return payload.subscription;
+      return {
+        ...payload.subscription,
+        ...(payload.screenshotQuota ? { screenshotQuota: payload.screenshotQuota } : {}),
+      };
     },
   });
 
@@ -223,6 +237,7 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
           mode: scanMode,
           ...(timeframe ? { timeframe } : {}),
           ...(scanMode === "screenshot" && selectedCvdBias ? { cvdBias: selectedCvdBias } : {}),
+          language,
         }),
       );
       if (screenshot) form.set("image", screenshot, screenshot.name);
@@ -242,13 +257,19 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
         });
         const payload = (await response.json().catch(() => ({}))) as ScanResponse & {
           error?: string;
+          errorMy?: string;
           reason?: string;
           attemptId?: string;
         };
         if (!response.ok) {
           const reason = payload.reason ?? "Scan request failed.";
+          const localized = language === "my" ? (payload.errorMy ?? payload.error) : payload.error;
           const error = new Error(
-            payload.error ? `${reason} — ${payload.error}` : reason,
+            language === "my"
+              ? (localized ?? reason)
+              : localized
+                ? `${reason} — ${localized}`
+                : reason,
           ) as Error & { attemptId?: string };
           error.attemptId = payload.attemptId ?? attemptId;
           throw error;
@@ -296,6 +317,9 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
         state: result.verdict === "WAIT" ? "blocked" : "completed",
         message: result.reason,
       });
+      if (variables.scanMode === "screenshot") {
+        void queryClient.invalidateQueries({ queryKey: ["scanner-subscription-status"] });
+      }
     },
     onError: (error: Error & { attemptId?: string }, variables) => {
       setLastAttempt({
@@ -878,8 +902,8 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                     </span>
                     <p>
                       {t(
-                        `AI vision reads the symbol, timeframe, visible candles and price levels from one fresh TradingView screenshot. It must read XAUUSD on ${timeframe} to match this page; otherwise the result is WAIT.`,
-                        `AI vision သည် TradingView screenshot အသစ်တစ်ခုမှ symbol, timeframe, candle များနှင့် ဈေးအဆင့်များကို ဖတ်သည်။ ဤစာမျက်နှာနှင့် ကိုက်ရန် XAUUSD နှင့် ${timeframe} ဖြစ်ရမည်၊ မဟုတ်ပါက WAIT ဖြစ်သည်။`,
+                        `Google Gemini AI vision reads the symbol, timeframe, swing highs/lows, visible candles and price from one fresh TradingView screenshot, then shows trend, key levels, liquidity, what to wait for and a BUY/SELL/WAIT plan with Entry, SL, BE, TP and R:R (minimum 1:3). It must read XAUUSD on ${timeframe} to match this page; otherwise the result is WAIT.`,
+                        `Google Gemini AI vision သည် TradingView screenshot အသစ်တစ်ခုမှ symbol, timeframe, swing highs/lows, candle များနှင့် ဈေးကို ဖတ်ပြီး လမ်းကြောင်း၊ အဓိက level များ၊ liquidity၊ စောင့်ရမည့်အချက်နှင့် Entry, SL, BE, TP, R:R (အနည်းဆုံး 1:3) ပါသော BUY/SELL/WAIT အစီအစဉ်ကို ပြသည်။ ဤစာမျက်နှာနှင့် ကိုက်ရန် XAUUSD နှင့် ${timeframe} ဖြစ်ရမည်၊ မဟုတ်ပါက WAIT ဖြစ်သည်။`,
                       )}
                     </p>
                   </div>
@@ -948,8 +972,8 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                 </div>
                 <p className="scanner-disclosure">
                   {t(
-                    "Screenshot scan sends this image to the authenticated scanner endpoint for this request only. AI vision transcribes only what is legible: symbol, timeframe, visible candles and the latest price. Volume and prices are never invented; volume, CVD order flow, news and session are marked unverified. You must confirm the AI-read price. The result is labeled Screenshot estimate and expires after 2 candles.",
-                    "Screenshot scan သည် ဤပုံကို authenticated scanner endpoint သို့ ဤတောင်းဆိုမှုအတွက်သာ ပို့သည်။ AI vision သည် မြင်နိုင်သော symbol, timeframe, candle များနှင့် နောက်ဆုံးဈေးကိုသာ ရေးမှတ်သည်။ Volume နှင့် ဈေးများကို ခန့်မှန်းမထည့်ပါ။ Volume, CVD order flow, သတင်းနှင့် session တို့ကို အတည်မပြုနိုင်ဟု မှတ်သားထားသည်။ AI ဖတ်ထားသော ဈေးကို သင်အတည်ပြုရမည်။ ရလဒ်ကို Screenshot estimate ဟု တံဆိပ်တပ်ပြီး candle ၂ ခုပြီးလျှင် သက်တမ်းကုန်သည်။",
+                    "Screenshot scan sends this image to the authenticated scanner endpoint for this request only. Google Gemini AI vision transcribes only what is legible: symbol, timeframe, swing highs/lows, visible candles and the latest price. Volume and prices are never invented; volume, CVD order flow, news and session are marked unverified. You must confirm the AI-read price. The result is labeled Screenshot estimate and expires after 2 candles. Each account has a daily Screenshot scan limit (20 per day, UTC).",
+                    "Screenshot scan သည် ဤပုံကို authenticated scanner endpoint သို့ ဤတောင်းဆိုမှုအတွက်သာ ပို့သည်။ Google Gemini AI vision သည် မြင်နိုင်သော symbol, timeframe, swing highs/lows, candle များနှင့် နောက်ဆုံးဈေးကိုသာ ရေးမှတ်သည်။ Volume နှင့် ဈေးများကို ခန့်မှန်းမထည့်ပါ။ Volume, CVD order flow, သတင်းနှင့် session တို့ကို အတည်မပြုနိုင်ဟု မှတ်သားထားသည်။ AI ဖတ်ထားသော ဈေးကို သင်အတည်ပြုရမည်။ ရလဒ်ကို Screenshot estimate ဟု တံဆိပ်တပ်ပြီး candle ၂ ခုပြီးလျှင် သက်တမ်းကုန်သည်။ အကောင့်တစ်ခုလျှင် ယနေ့အတွက် Screenshot scan ကန့်သတ်ချက် (တစ်နေ့ ၂၀ ခု၊ UTC) ရှိသည်။",
                   )}
                 </p>
               </div>
@@ -1042,6 +1066,23 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                         `— ${screenshot.requestedTimeframe} စာမျက်နှာအတွက် candle ${screenshot.candlesRead} ခု မြင်ရသည်။`,
                       )}
                     </p>
+                    {(screenshot.market?.swingHighs.length ?? 0) > 0 ||
+                    (screenshot.market?.swingLows.length ?? 0) > 0 ? (
+                      <p className="caption scanner-swing-read">
+                        {t("AI-marked swing highs", "AI မှတ်ထားသော swing highs")}:{" "}
+                        <strong className="numeric">
+                          {screenshot.market?.swingHighs.length
+                            ? screenshot.market.swingHighs.map((value) => money(value)).join(", ")
+                            : "—"}
+                        </strong>{" "}
+                        · {t("swing lows", "swing lows")}:{" "}
+                        <strong className="numeric">
+                          {screenshot.market?.swingLows.length
+                            ? screenshot.market.swingLows.map((value) => money(value)).join(", ")
+                            : "—"}
+                        </strong>
+                      </p>
+                    ) : null}
                     {screenshot.issues.length > 0 && (
                       <p className="scanner-price-confirm-warning" role="status">
                         {screenshot.issues[0]}
@@ -1369,6 +1410,14 @@ function SubscriptionStatusPanel({
         <div className="scanner-subscription-value">
           <strong>{[statusLabel, planLabel].filter(Boolean).join(" · ")}</strong>
           <span>{expiryLabel}</span>
+          {status.screenshotQuota && (
+            <span>
+              {t(
+                `Screenshot scans today: ${status.screenshotQuota.remaining} of ${status.screenshotQuota.limit} left (resets 00:00 UTC).`,
+                `ယနေ့ Screenshot scan — ${status.screenshotQuota.limit} ခုအနက် ${status.screenshotQuota.remaining} ခု ကျန်သည် (00:00 UTC တွင် ပြန်စ)။`,
+              )}
+            </span>
+          )}
         </div>
       ) : null}
       <small>

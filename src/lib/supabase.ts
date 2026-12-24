@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { MentorReviewRow } from "@/lib/mentor-review";
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -97,6 +98,34 @@ type Database = {
         Row: { id: string; email: string; role: "user" | "admin"; created_at: string };
         Insert: { id: string; email: string; role?: "user" | "admin"; created_at?: string };
         Update: Partial<{ email: string; role: "user" | "admin" }>;
+        Relationships: [];
+      };
+      mentor_reviews: {
+        Row: MentorReviewRow;
+        Insert: Omit<MentorReviewRow, "id" | "created_at" | "updated_at"> & {
+          id?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Omit<MentorReviewRow, "id" | "user_id" | "created_at">>;
+        Relationships: [];
+      };
+      ai_daily_usage: {
+        Row: {
+          user_id: string;
+          usage_date: string;
+          feature: "mentor_trade" | "mentor_weekly" | "screenshot_scan";
+          used: number;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          usage_date?: string;
+          feature: "mentor_trade" | "mentor_weekly" | "screenshot_scan";
+          used?: number;
+          updated_at?: string;
+        };
+        Update: Partial<{ used: number; updated_at: string }>;
         Relationships: [];
       };
     };

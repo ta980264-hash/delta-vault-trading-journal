@@ -677,7 +677,7 @@ export type WaitSetup = {
 export type WaitPlans = { buy: WaitSetup; sell: WaitSetup };
 
 export type AnalysisSection = {
-  key: "trend" | "keyLevels" | "liquidity" | "volume" | "volatility" | "news";
+  key: "trend" | "keyLevels" | "liquidity" | "plan" | "volume" | "volatility" | "news";
   title: string;
   text: string;
   titleMy?: string;
