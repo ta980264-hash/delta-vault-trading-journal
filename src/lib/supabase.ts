@@ -46,6 +46,13 @@ export type JournalTradeRow = {
   reflection: string;
   traded_at: string;
   created_at: string;
+  session: string;
+  setup_type: string;
+  followed_plan: boolean | null;
+  mistake_tags: string[];
+  r_multiple: number | null;
+  before_image_path: string | null;
+  after_image_path: string | null;
 };
 
 type Database = {

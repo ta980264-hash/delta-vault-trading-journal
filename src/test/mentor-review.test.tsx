@@ -43,6 +43,13 @@ function trade(day: number, outcome: TradeEntry["outcome"] = "Win"): TradeEntry 
     setupRating: "A — Strong setup",
     reflection: "Followed the plan.",
     tradedAt: `2026-12-${String(day).padStart(2, "0")}T12:00:00.000Z`,
+    session: "London",
+    setupType: "Breakout",
+    followedPlan: true,
+    mistakeTags: [],
+    rMultiple: null,
+    beforeImagePath: null,
+    afterImagePath: null,
   };
 }
 
