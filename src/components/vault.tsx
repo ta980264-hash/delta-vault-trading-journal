@@ -1,8 +1,10 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { localDateKey, useTrades, type TradeEntry } from "@/lib/trades";
 import { useVaultAccount } from "@/components/subscriptions";
 import { LanguageSwitch, useLanguage, useRecordLabel } from "@/lib/i18n";
+import { hapticSelect, hapticTap } from "@/lib/haptics";
+import { Skeleton } from "@/components/skeleton";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -53,7 +55,51 @@ export function VaultShell({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const trades = useTrades();
   const tradingStreak = getTradingStreak(trades);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const previousPath = useRef(pathname);
   useEffect(() => setHydrated(true), []);
+
+  useEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    const node = pageRef.current;
+    if (!node) return;
+    node.dataset["enter"] = "false";
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        node.dataset["enter"] = "true";
+      });
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+      node.dataset["enter"] = "true";
+    };
+  }, [pathname]);
+
+  useEffect(() => {
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!event.isPrimary || event.button !== 0) return;
+      const target = event.target instanceof Element ? event.target : null;
+      const control = target?.closest(
+        "button:not(:disabled), a[href], [role='button'], [role='tab']",
+      );
+      if (!control || control.closest(".bottom-nav, .desktop-nav")) return;
+      hapticTap();
+    };
+    const handleClick = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest(".bottom-nav a, .desktop-nav a")) hapticSelect();
+    };
+    document.addEventListener("pointerdown", handlePointerDown, { passive: true });
+    document.addEventListener("click", handleClick);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("click", handleClick);
+    };
+  }, []);
+
   return (
     <div className="vault-app" data-ready={hydrated ? "true" : "false"}>
       <header className="topbar">
@@ -61,7 +107,12 @@ export function VaultShell({ children }: { children: ReactNode }) {
           <VaultBrand />
           <nav className="desktop-nav" aria-label="Main navigation">
             {navigation.map(({ to, label, labelMy, icon: Icon }) => (
-              <Link key={to} to={to} className={pathname === to ? "nav-link active" : "nav-link"}>
+              <Link
+                key={to}
+                to={to}
+                aria-current={pathname === to ? "page" : undefined}
+                className={pathname === to ? "nav-link active" : "nav-link"}
+              >
                 <Icon size={16} />
                 {t(label, labelMy)}
               </Link>
@@ -132,7 +183,9 @@ export function VaultShell({ children }: { children: ReactNode }) {
         </div>
       )}
       <main className="main-content">
-        {children}
+        <div className="page-transition" ref={pageRef} data-enter="true">
+          {children}
+        </div>
         <footer className="page-footer">
           <span>
             <ShieldCheck size={13} />{" "}
@@ -213,9 +266,10 @@ export function StreakBadge() {
   );
 }
 
-export function ResultPills() {
+export function ResultPills({ trades: providedTrades }: { trades?: TradeEntry[] } = {}) {
   const { t } = useLanguage();
-  const trades = useTrades();
+  const liveTrades = useTrades();
+  const trades = providedTrades ?? liveTrades;
   const wins = trades.filter((trade) => trade.outcome === "Win").length;
   const losses = trades.filter((trade) => trade.outcome === "Loss").length;
   const breakEven = trades.filter((trade) => trade.outcome === "Break-even").length;
@@ -236,6 +290,36 @@ export function ResultPills() {
         <i />
         {breakEven} <small>{t("Break-even", "Break-even")}</small>
       </span>
+    </div>
+  );
+}
+
+export function ResultPillsSkeleton() {
+  return (
+    <div className="result-pills result-pills-skeleton" aria-hidden="true">
+      {Array.from({ length: 3 }, (_, i) => (
+        <Skeleton key={i} className="h-8 w-20 rounded-full" />
+      ))}
+    </div>
+  );
+}
+
+export function TradeListSkeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <div className="trade-list trade-list-skeleton" aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="trade-row-skeleton">
+          <Skeleton className="h-9 w-9 rounded-xl" />
+          <div className="flex flex-1 flex-col gap-2">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="h-2.5 w-32 max-w-full" />
+          </div>
+          <div className="flex flex-col items-end gap-2">
+            <Skeleton className="h-3 w-16" />
+            <Skeleton className="h-2.5 w-10" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

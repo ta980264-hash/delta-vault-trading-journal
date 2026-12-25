@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Bot, CalendarDays, LoaderCircle, LockKeyhole, RefreshCw, Sparkles } from "lucide-react";
 import { useVaultAccount } from "@/components/subscriptions";
 import { MentorWeeklyReviewView } from "@/components/mentor-content";
+import { Skeleton } from "@/components/skeleton";
 import { localDateKey, useTrades } from "@/lib/trades";
 import { useLanguage, useRecordLabel } from "@/lib/i18n";
 import { getSupabaseClient } from "@/lib/supabase";
@@ -85,13 +86,25 @@ export function MentorReview() {
 
   if (loading || (user && subscriptionLoading)) {
     return (
-      <section className="glass mentor-review" aria-labelledby="mentor-review-title" role="status">
-        <p className="caption">
-          {t(
-            "Checking Pro access and journal history…",
-            "Pro အသုံးပြုခွင့်နှင့် ဂျာနယ်မှတ်တမ်းကို စစ်ဆေးနေသည်…",
-          )}
-        </p>
+      <section
+        className="glass mentor-review mentor-review-skeleton"
+        aria-busy="true"
+        aria-label={t(
+          "Checking Pro access and journal history…",
+          "Pro အသုံးပြုခွင့်နှင့် ဂျာနယ်မှတ်တမ်းကို စစ်ဆေးနေသည်…",
+        )}
+      >
+        <div className="section-label">
+          <Skeleton className="h-4 w-44" />
+        </div>
+        <Skeleton className="h-6 w-64 max-w-full" />
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-3 w-3/4 max-w-full" />
+        <div className="mentor-review-preview">
+          <Skeleton className="h-7 w-32 rounded-lg" />
+          <Skeleton className="h-7 w-36 rounded-lg" />
+          <Skeleton className="h-7 w-28 rounded-lg" />
+        </div>
       </section>
     );
   }

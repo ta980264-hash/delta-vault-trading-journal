@@ -8,6 +8,9 @@ import { useLanguage } from "@/lib/i18n";
 import { MIN_PASSWORD_LENGTH } from "@/lib/email-auth";
 import { useEmailAuthForm } from "@/hooks/use-email-auth-form";
 import { PasswordField } from "@/components/password-field";
+import { Skeleton } from "@/components/skeleton";
+import { SuccessCheck } from "@/components/success-check";
+import { hapticError, hapticSuccess } from "@/lib/haptics";
 
 const ADMIN_EMAIL = "acagaming75@gmail.com";
 const sessionKey = ["vault-session"] as const;
@@ -107,6 +110,14 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
   const form = useEmailAuthForm(client);
   const [signOutError, setSignOutError] = useState("");
 
+  useEffect(() => {
+    if (form.error) hapticError();
+  }, [form.error]);
+
+  useEffect(() => {
+    if (form.createdEmail) hapticSuccess();
+  }, [form.createdEmail]);
+
   async function signOut() {
     if (!client) return;
     setSignOutError("");
@@ -126,9 +137,26 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
 
   if (loading)
     return (
-      <div className="account-panel" role="status">
-        {t("Checking account…", "အကောင့်ကို စစ်ဆေးနေသည်…")}
-      </div>
+      <section
+        className={`account-panel account-panel-skeleton ${compact ? "account-panel-compact" : ""}`}
+        aria-busy="true"
+        aria-label={t("Checking account…", "အကောင့်ကို စစ်ဆေးနေသည်…")}
+      >
+        <Skeleton className="h-11 w-11 rounded-2xl" />
+        <div className="account-panel-copy flex flex-col gap-2.5">
+          <Skeleton className="h-2.5 w-28" />
+          <Skeleton className="h-6 w-52 max-w-full" />
+          <Skeleton className="h-3 w-64 max-w-full" />
+        </div>
+        <div className="account-form account-skeleton-form">
+          <Skeleton className="h-2.5 w-24" />
+          <Skeleton className="h-12 w-full rounded-xl" />
+          <Skeleton className="h-2.5 w-16" />
+          <Skeleton className="h-12 w-full rounded-xl" />
+          <Skeleton className="mt-2 h-12 w-full rounded-xl" />
+          <Skeleton className="mx-auto h-3 w-40" />
+        </div>
+      </section>
     );
   if (user) {
     return (
@@ -161,9 +189,11 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
   }
   if (form.createdEmail) {
     return (
-      <section className={`account-panel ${compact ? "account-panel-compact" : ""}`}>
+      <section
+        className={`account-panel account-panel-created ${compact ? "account-panel-compact" : ""}`}
+      >
         <span className="account-icon account-icon-created" aria-hidden="true">
-          <Check size={18} />
+          <SuccessCheck size={22} />
         </span>
         <div className="account-panel-copy" role="status">
           <span className="eyebrow">{t("ACCOUNT CREATED", "အကောင့် ဖန်တီးပြီးပါပြီ")}</span>
@@ -215,7 +245,7 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
           {form.error}
         </p>
       )}
-      <form className="account-form" onSubmit={form.submit}>
+      <form key={form.mode} className="account-form" onSubmit={form.submit}>
         <label htmlFor="account-email">{t("Email address", "အီးမေးလ်လိပ်စာ")}</label>
         <input
           id="account-email"
@@ -343,6 +373,14 @@ function PlanCard({
   const [error, setError] = useState("");
   const [requestNote, setRequestNote] = useState("");
   const note = requestNote.trim().slice(0, 500);
+
+  useEffect(() => {
+    if (error) hapticError();
+  }, [error]);
+
+  useEffect(() => {
+    if (message) hapticSuccess();
+  }, [message]);
   const request = `DELTA VAULT subscription request\nUser Email: ${user?.email ?? ""}\nUser ID: ${user?.id ?? ""}\nSelected Plan: ${plan === "weekly" ? "Weekly Pass" : "Monthly Pro"}\nPrice: $${(price / 100).toFixed(2)}${note ? `\nRequest note: ${note}` : ""}`;
   const telegramUrl = `https://t.me/${encodeURIComponent(adminTelegramHandle)}?text=${encodeURIComponent(request)}`;
 
@@ -589,6 +627,34 @@ function PlanCard({
   );
 }
 
+function PaywallSkeleton({ compact, label }: { compact: boolean; label: string }) {
+  return (
+    <section
+      className={`paywall-skeleton ${compact ? "paywall-skeleton-compact" : ""}`}
+      aria-busy="true"
+      aria-label={label}
+    >
+      <div className="paywall-skeleton-head">
+        <Skeleton className="h-2.5 w-32" />
+        <Skeleton className="h-6 w-56 max-w-full" />
+        {!compact && <Skeleton className="h-3 w-72 max-w-full" />}
+      </div>
+      <div className="plans-grid">
+        {Array.from({ length: 2 }, (_, index) => (
+          <div key={index} className="plan-skeleton">
+            <Skeleton className="h-2.5 w-20" />
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-7 w-24" />
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-4/5" />
+            <Skeleton className="mt-2 h-11 w-full rounded-xl" />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function Paywall({
   compact = false,
   children,
@@ -606,10 +672,11 @@ export function Paywall({
     subscriptionError,
   } = useVaultAccount();
   if (loading) {
-    return compact ? null : (
-      <div className="account-panel" role="status">
-        {t("Checking account…", "အကောင့်ကို စစ်ဆေးနေသည်…")}
-      </div>
+    return (
+      <PaywallSkeleton
+        compact={compact}
+        label={t("Checking account…", "အကောင့်ကို စစ်ဆေးနေသည်…")}
+      />
     );
   }
   if (!user) {
@@ -645,9 +712,10 @@ export function Paywall({
   }
   if (subscriptionLoading)
     return (
-      <div className="account-panel" role="status">
-        {t("Checking your pass…", "သင့် pass ကို စစ်ဆေးနေသည်…")}
-      </div>
+      <PaywallSkeleton
+        compact={compact}
+        label={t("Checking your pass…", "သင့် pass ကို စစ်ဆေးနေသည်…")}
+      />
     );
   if (subscriptionError)
     return (
@@ -703,7 +771,16 @@ export function FeatureGate({ children }: { children: ReactNode }) {
 export function AccountStatusCard() {
   const { t } = useLanguage();
   const { user, activeSubscription, latestSubscription, subscriptionLoading } = useVaultAccount();
-  if (!user || subscriptionLoading) return null;
+  if (!user) return null;
+  if (subscriptionLoading) {
+    return (
+      <div className="account-status-card account-status-skeleton" aria-busy="true">
+        <Skeleton className="h-3 w-40 max-w-full" />
+        <Skeleton className="h-2.5 w-56 max-w-full" />
+        <Skeleton className="h-6 w-28 rounded-full" />
+      </div>
+    );
+  }
   return (
     <div className="account-status-card">
       <span>Profile · {user.email}</span>

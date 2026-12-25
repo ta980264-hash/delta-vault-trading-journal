@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { BookOpen, CalendarDays, ChevronLeft, ChevronRight, Plus, ShieldCheck } from "lucide-react";
-import { VaultShell, PageHeading, ResultPills } from "@/components/vault";
+import { VaultShell, PageHeading, ResultPills, ResultPillsSkeleton } from "@/components/vault";
 import { MentorReview } from "@/components/mentor-review";
 import { JournalEntrySheet, type JournalSavedResult } from "@/components/journal-entry-sheet";
-import { JournalBreakdown, JournalStats } from "@/components/journal-stats";
+import { JournalBreakdown, JournalStats, JournalStatsSkeleton } from "@/components/journal-stats";
 import { JournalTradeList } from "@/components/journal-trade-list";
+import { Skeleton } from "@/components/skeleton";
+import { SuccessCheck } from "@/components/success-check";
 import { useVaultAccount } from "@/components/subscriptions";
 import { useLanguage } from "@/lib/i18n";
 import { removeJournalImages } from "@/lib/journal-images";
@@ -18,7 +20,7 @@ import {
   deleteTradeLocal,
   localDateKey,
   markPendingDelete,
-  useTrades,
+  useTradesState,
   type TradeEntry,
 } from "@/lib/trades";
 
@@ -53,7 +55,7 @@ function Journal() {
   const { t } = useLanguage();
   const search = Route.useSearch();
   const navigate = useNavigate();
-  const trades = useTrades();
+  const { trades, loading: tradesLoading } = useTradesState();
   const { user } = useVaultAccount();
   const queryClient = useQueryClient();
   const now = new Date();
@@ -207,14 +209,18 @@ function Journal() {
             </button>
           }
         />
-        <div className="overview-strip">
+        <div className="overview-strip" aria-busy={tradesLoading || undefined}>
           <div className="section-label">
             <BookOpen size={19} className="text-primary" />{" "}
             {t("Logged trade outcomes", "မှတ်တမ်းတင်ထားသော Trade ရလဒ်များ")}
           </div>
-          <ResultPills />
+          {tradesLoading ? <ResultPillsSkeleton /> : <ResultPills trades={trades} />}
         </div>
-        {trades.length > 0 && <JournalStats trades={trades} />}
+        {tradesLoading ? (
+          <JournalStatsSkeleton />
+        ) : (
+          trades.length > 0 && <JournalStats trades={trades} />
+        )}
         <MentorReview />
         <div className="two-column">
           <div>
@@ -299,21 +305,27 @@ function Journal() {
                 </span>
               </div>
               <div className="calendar-detail">
-                {selectedDate.toLocaleDateString("en-US", {
-                  month: "long",
-                  day: "numeric",
-                  year: "numeric",
-                })}{" "}
-                ·{" "}
-                {t(
-                  `${selectedTrades.length} trade${selectedTrades.length === 1 ? "" : "s"}`,
-                  `Trade ${selectedTrades.length} ခု`,
-                )}{" "}
-                ·{" "}
-                <span className={`journal-pnl pnl-${pnlTone(total)}`}>
-                  {formatSignedUsd(total)}
-                </span>{" "}
-                {t("net P&L", "အသားတင် P&L")}
+                {tradesLoading ? (
+                  <Skeleton className="h-3 w-60 max-w-full" />
+                ) : (
+                  <>
+                    {selectedDate.toLocaleDateString("en-US", {
+                      month: "long",
+                      day: "numeric",
+                      year: "numeric",
+                    })}{" "}
+                    ·{" "}
+                    {t(
+                      `${selectedTrades.length} trade${selectedTrades.length === 1 ? "" : "s"}`,
+                      `Trade ${selectedTrades.length} ခု`,
+                    )}{" "}
+                    ·{" "}
+                    <span className={`journal-pnl pnl-${pnlTone(total)}`}>
+                      {formatSignedUsd(total)}
+                    </span>{" "}
+                    {t("net P&L", "အသားတင် P&L")}
+                  </>
+                )}
               </div>
             </section>
             <section className="glass recent-card journal-history">
@@ -330,6 +342,7 @@ function Journal() {
               </div>
               <JournalTradeList
                 trades={selectedTrades}
+                loading={tradesLoading}
                 onEdit={openEdit}
                 onDelete={handleDelete}
                 onAdd={openNew}
@@ -361,7 +374,7 @@ function Journal() {
         </div>
         {toast && (
           <div className="journal-toast" role="status" aria-live="polite">
-            <ShieldCheck size={14} aria-hidden="true" />
+            <SuccessCheck size={16} />
             <span>{toast}</span>
           </div>
         )}
