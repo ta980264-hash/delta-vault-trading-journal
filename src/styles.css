@@ -3619,6 +3619,43 @@ blockquote {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
+.password-field {
+  position: relative;
+  display: flex;
+}
+.password-field input {
+  width: 100%;
+  padding-right: 48px;
+}
+.scanner-auth-form .password-field {
+  margin-bottom: 5px;
+}
+.scanner-auth-form .password-field input {
+  margin-bottom: 0;
+}
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+.password-toggle:hover {
+  color: var(--foreground);
+}
+.password-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
 .account-help,
 .account-message,
 .admin-request-id {

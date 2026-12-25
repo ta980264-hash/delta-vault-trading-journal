@@ -25,6 +25,7 @@ import { Route as ApiAdminActionRouteImport } from './routes/api.admin.action'
 import { Route as ApiAdminRequestsRouteImport } from './routes/api.admin.requests'
 import { Route as ApiAdminSessionRouteImport } from './routes/api.admin.session'
 import { Route as ApiAdminSubscriptionsRouteImport } from './routes/api.admin.subscriptions'
+import { Route as ApiAuthConfirmAccountRouteImport } from './routes/api.auth.confirm-account'
 import { Route as ApiScannerAnalyzeRouteImport } from './routes/api.scanner.analyze'
 
 const IndexRoute = IndexRouteImport.update({
@@ -107,6 +108,11 @@ const ApiAdminSubscriptionsRoute = ApiAdminSubscriptionsRouteImport.update({
   path: '/api/admin/subscriptions',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthConfirmAccountRoute = ApiAuthConfirmAccountRouteImport.update({
+  id: '/api/auth/confirm-account',
+  path: '/api/auth/confirm-account',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiScannerAnalyzeRoute = ApiScannerAnalyzeRouteImport.update({
   id: '/api/scanner/analyze',
   path: '/api/scanner/analyze',
@@ -130,6 +136,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/requests': typeof ApiAdminRequestsRoute
   '/api/admin/session': typeof ApiAdminSessionRoute
   '/api/admin/subscriptions': typeof ApiAdminSubscriptionsRoute
+  '/api/auth/confirm-account': typeof ApiAuthConfirmAccountRoute
   '/api/scanner/analyze': typeof ApiScannerAnalyzeRoute
 }
 export interface FileRoutesByTo {
@@ -149,6 +156,7 @@ export interface FileRoutesByTo {
   '/api/admin/requests': typeof ApiAdminRequestsRoute
   '/api/admin/session': typeof ApiAdminSessionRoute
   '/api/admin/subscriptions': typeof ApiAdminSubscriptionsRoute
+  '/api/auth/confirm-account': typeof ApiAuthConfirmAccountRoute
   '/api/scanner/analyze': typeof ApiScannerAnalyzeRoute
 }
 export interface FileRoutesById {
@@ -169,6 +177,7 @@ export interface FileRoutesById {
   '/api/admin/requests': typeof ApiAdminRequestsRoute
   '/api/admin/session': typeof ApiAdminSessionRoute
   '/api/admin/subscriptions': typeof ApiAdminSubscriptionsRoute
+  '/api/auth/confirm-account': typeof ApiAuthConfirmAccountRoute
   '/api/scanner/analyze': typeof ApiScannerAnalyzeRoute
 }
 export interface FileRouteTypes {
@@ -190,6 +199,7 @@ export interface FileRouteTypes {
     | '/api/admin/requests'
     | '/api/admin/session'
     | '/api/admin/subscriptions'
+    | '/api/auth/confirm-account'
     | '/api/scanner/analyze'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -209,6 +219,7 @@ export interface FileRouteTypes {
     | '/api/admin/requests'
     | '/api/admin/session'
     | '/api/admin/subscriptions'
+    | '/api/auth/confirm-account'
     | '/api/scanner/analyze'
   id:
     | '__root__'
@@ -228,6 +239,7 @@ export interface FileRouteTypes {
     | '/api/admin/requests'
     | '/api/admin/session'
     | '/api/admin/subscriptions'
+    | '/api/auth/confirm-account'
     | '/api/scanner/analyze'
   fileRoutesById: FileRoutesById
 }
@@ -248,6 +260,7 @@ export interface RootRouteChildren {
   ApiAdminRequestsRoute: typeof ApiAdminRequestsRoute
   ApiAdminSessionRoute: typeof ApiAdminSessionRoute
   ApiAdminSubscriptionsRoute: typeof ApiAdminSubscriptionsRoute
+  ApiAuthConfirmAccountRoute: typeof ApiAuthConfirmAccountRoute
   ApiScannerAnalyzeRoute: typeof ApiScannerAnalyzeRoute
 }
 
@@ -365,6 +378,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminSubscriptionsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/confirm-account': {
+      id: '/api/auth/confirm-account'
+      path: '/api/auth/confirm-account'
+      fullPath: '/api/auth/confirm-account'
+      preLoaderRoute: typeof ApiAuthConfirmAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/scanner/analyze': {
       id: '/api/scanner/analyze'
       path: '/api/scanner/analyze'
@@ -392,6 +412,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminRequestsRoute: ApiAdminRequestsRoute,
   ApiAdminSessionRoute: ApiAdminSessionRoute,
   ApiAdminSubscriptionsRoute: ApiAdminSubscriptionsRoute,
+  ApiAuthConfirmAccountRoute: ApiAuthConfirmAccountRoute,
   ApiScannerAnalyzeRoute: ApiScannerAnalyzeRoute,
 }
 export const routeTree = rootRouteImport

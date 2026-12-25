@@ -33,6 +33,8 @@ import { evaluateScreenshotCzt, type ScreenshotEstimateMeta } from "@/lib/screen
 import { ScannerScanOverlay } from "@/components/scanner-scan-overlay";
 import { ScannerResultCard } from "@/components/scanner-result";
 import { useLanguage } from "@/lib/i18n";
+import { MIN_PASSWORD_LENGTH, signUpSuccessMessage, submitEmailAuth } from "@/lib/email-auth";
+import { PasswordField } from "@/components/password-field";
 
 const supabase = getSupabaseClient();
 
@@ -93,6 +95,7 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   const [confirmPassword, setConfirmPassword] = useState("");
   const [authMessage, setAuthMessage] = useState("");
   const [authError, setAuthError] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
   const [mode, setMode] = useState<ScannerMode>(
     isScannerScanTimeframe(timeframe) ? "automated" : "screenshot",
   );
@@ -131,8 +134,6 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
       setAuthReady(true);
-      setAuthError("");
-      setAuthMessage("");
       void queryClient.invalidateQueries({ queryKey: ["scanner-signals"] });
       void queryClient.invalidateQueries({ queryKey: ["scanner-subscription-status"] });
     });
@@ -428,90 +429,57 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
     timeframe,
   ]);
 
+  function switchToSignIn(nextEmail: string) {
+    setAuthMode("signin");
+    setEmail(nextEmail);
+    setPassword("");
+    setConfirmPassword("");
+  }
+
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setAuthError("");
     setAuthMessage("");
-    if (!supabase) {
+    const client = supabase;
+    if (!client) {
       setAuthError(
         t(
-          "Supabase client settings are unavailable. Check the project environment variables.",
-          "Supabase ဆက်တင်များ မရနိုင်ပါ။ Project environment variables ကို စစ်ဆေးပါ။",
+          "Account service is temporarily unavailable. Please try again later.",
+          "အကောင့်ဝန်ဆောင်မှုကို ယာယီ မရနိုင်ပါ။ နောက်မှ ထပ်စမ်းပါ။",
         ),
       );
       return;
     }
-    if (authMode === "signup" && password.length < 8) {
-      setAuthError(
-        t("Password must be at least 8 characters long.", "စကားဝှက်သည် အနည်းဆုံး 8 လုံး ရှိရမည်။"),
-      );
-      return;
-    }
-    if (authMode === "signup" && password !== confirmPassword) {
-      setAuthError(
-        t(
-          "Passwords do not match. Please enter the same password in both fields.",
-          "စကားဝှက်များ မတူပါ။ နှစ်ခုလုံးတွင် တူညီသော စကားဝှက်ကို ထည့်ပါ။",
-        ),
-      );
-      return;
-    }
+    setAuthBusy(true);
     try {
-      const { data, error } =
-        authMode === "signin"
-          ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
-          : await supabase.auth.signUp({ email: email.trim(), password });
-      if (error) {
-        const messages: Record<string, string> = {
-          invalid_credentials: t(
-            "Email or password is incorrect.",
-            "အီးမေးလ် သို့မဟုတ် စကားဝှက် မှားနေသည်။",
-          ),
-          user_not_found: t(
-            "Email or password is incorrect.",
-            "အီးမေးလ် သို့မဟုတ် စကားဝှက် မှားနေသည်။",
-          ),
-          email_not_confirmed: t(
-            "This email is not confirmed. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
-            "ဤအီးမေးလ်ကို အတည်ပြုမထားပါ။ Admin ကို Confirm email ပိတ်ရန် သို့မဟုတ် Supabase dashboard တွင် အတည်ပြုရန် ပြောပါ။",
-          ),
-          weak_password: t(
-            "Choose a stronger password with at least 8 characters.",
-            "အနည်းဆုံး 8 လုံးပါသော ပိုမိုခိုင်မာသည့် စကားဝှက်ကို ရွေးပါ။",
-          ),
-          email_address_invalid: t(
-            "Enter a valid email address.",
-            "မှန်ကန်သော အီးမေးလ်လိပ်စာ ထည့်ပါ။",
-          ),
-          over_request_rate_limit: t(
-            "Too many attempts. Wait a moment before trying again.",
-            "ကြိုးစားမှု များလွန်းသည်။ ခဏစောင့်ပြီး ထပ်စမ်းပါ။",
-          ),
-        };
-        setAuthError(
-          messages[error.code ?? ""] ??
-            t(
-              "Authentication could not be completed. Check your details and try again.",
-              "အတည်ပြုခြင်း မပြီးမြောက်နိုင်ပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ထပ်စမ်းပါ။",
-            ),
-        );
+      const outcome = await submitEmailAuth(
+        client,
+        { mode: authMode, email, password, confirmPassword },
+        t,
+      );
+      if (outcome.status === "signed-in") {
+        setPassword("");
+        setConfirmPassword("");
         return;
       }
-      if (authMode === "signup" && !data.session) {
-        setAuthMessage(
-          t(
-            "Account created, but Supabase email confirmation prevented sign-in. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
-            "အကောင့်ဖန်တီးပြီးပါပြီ၊ သို့သော် Supabase email confirmation ကြောင့် sign in မဝင်နိုင်ပါ။ Admin ကို Confirm email ပိတ်ရန် သို့မဟုတ် Supabase dashboard တွင် အတည်ပြုရန် ပြောပါ။",
-          ),
-        );
+      if (outcome.status === "signed-up") {
+        switchToSignIn(outcome.email);
+        setAuthMessage(signUpSuccessMessage(t));
+        return;
       }
+      if (outcome.status === "existing-account") {
+        switchToSignIn(outcome.email);
+      }
+      setAuthError(outcome.message);
     } catch {
       setAuthError(
         t(
-          "Authentication could not be completed. Check your details and try again.",
-          "အတည်ပြုခြင်း မပြီးမြောက်နိုင်ပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ထပ်စမ်းပါ။",
+          "We could not complete that request. Check your details and try again shortly.",
+          "ထိုတောင်းဆိုမှုကို မပြီးမြောက်နိုင်ပါ။ အချက်အလက်များကို စစ်ပြီး ခဏအကြာ ထပ်စမ်းပါ။",
         ),
       );
+    } finally {
+      setAuthBusy(false);
     }
   }
 
@@ -709,11 +677,10 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
             onChange={(event) => setEmail(event.target.value)}
           />
           <label htmlFor="scanner-password">{t("Password", "စကားဝှက်")}</label>
-          <input
+          <PasswordField
             id="scanner-password"
-            type="password"
             autoComplete={authMode === "signin" ? "current-password" : "new-password"}
-            minLength={8}
+            minLength={authMode === "signup" ? MIN_PASSWORD_LENGTH : undefined}
             required
             value={password}
             onChange={(event) => setPassword(event.target.value)}
@@ -723,11 +690,10 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
               <label htmlFor="scanner-confirm-password">
                 {t("Confirm password", "စကားဝှက် ထပ်မံထည့်ပါ")}
               </label>
-              <input
+              <PasswordField
                 id="scanner-confirm-password"
-                type="password"
                 autoComplete="new-password"
-                minLength={8}
+                minLength={MIN_PASSWORD_LENGTH}
                 required
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
@@ -744,10 +710,12 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
               {authMessage}
             </p>
           )}
-          <button className="primary-button scanner-submit" type="submit">
-            {authMode === "signin"
-              ? t("Sign in", "Sign in")
-              : t("Create account", "အကောင့်ဖန်တီးရန်")}
+          <button className="primary-button scanner-submit" type="submit" disabled={authBusy}>
+            {authBusy
+              ? t("Please wait…", "ခဏစောင့်ပါ…")
+              : authMode === "signin"
+                ? t("Sign in", "Sign in")
+                : t("Create account", "အကောင့်ဖန်တီးရန်")}
           </button>
         </form>
         <button
@@ -755,6 +723,8 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
           type="button"
           onClick={() => {
             setAuthMode(authMode === "signin" ? "signup" : "signin");
+            setPassword("");
+            setConfirmPassword("");
             setAuthError("");
             setAuthMessage("");
           }}

@@ -5,6 +5,8 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { getSupabaseClient, type SubscriptionRow } from "@/lib/supabase";
 import { useLanguage } from "@/lib/i18n";
+import { MIN_PASSWORD_LENGTH, signUpSuccessMessage, submitEmailAuth } from "@/lib/email-auth";
+import { PasswordField } from "@/components/password-field";
 
 const ADMIN_EMAIL = "acagaming75@gmail.com";
 const sessionKey = ["vault-session"] as const;
@@ -101,9 +103,18 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
   const { client, user, loading } = useVaultAccount();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  function switchToSignIn(nextEmail: string) {
+    setMode("signin");
+    setEmail(nextEmail);
+    setPassword("");
+    setConfirmPassword("");
+  }
 
   async function submitCredentials(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -118,92 +129,23 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
       );
       return;
     }
-    const data = new FormData(event.currentTarget);
-    const nextEmail = String(data.get("email") ?? "")
-      .trim()
-      .toLowerCase();
-    const password = String(data.get("password") ?? "");
-    const confirmPassword = String(data.get("confirmPassword") ?? "");
-    if (mode === "signup" && password.length < 8) {
-      setError(
-        t(
-          "Password must be at least 8 characters long.",
-          "စကားဝှက်သည် အနည်းဆုံး စာလုံး 8 လုံး ရှိရမည်။",
-        ),
-      );
-      return;
-    }
-    if (mode === "signup" && password !== confirmPassword) {
-      setError(
-        t(
-          "Passwords do not match. Please enter the same password in both fields.",
-          "စကားဝှက်များ မကိုက်ညီပါ။ အကွက်နှစ်ခုစလုံးတွင် တူညီသော စကားဝှက် ထည့်ပါ။",
-        ),
-      );
-      return;
-    }
-    setEmail(nextEmail);
     setBusy(true);
     try {
-      if (mode === "signup") {
-        const { data: signUpData, error: signUpError } = await client.auth.signUp({
-          email: nextEmail,
-          password,
-        });
-        if (signUpError) {
-          setError(
-            signUpError.code === "weak_password"
-              ? t(
-                  "Choose a stronger password and try again.",
-                  "ပိုအားကောင်းသော စကားဝှက် ရွေးပြီး ထပ်စမ်းပါ။",
-                )
-              : t(
-                  "We could not create this account. Check your details and try again.",
-                  "ဤအကောင့်ကို ဖန်တီး၍ မရပါ။ အချက်အလက်များကို စစ်ပြီး ထပ်စမ်းပါ။",
-                ),
-          );
-        } else if (signUpData.session) {
-          setNotice(
-            t(
-              "Account created. You are now signed in.",
-              "အကောင့် ဖန်တီးပြီးပါပြီ။ ယခု sign in ဝင်ထားသည်။",
-            ),
-          );
-        } else {
-          setNotice(
-            t(
-              "Account created, but Supabase email confirmation prevented sign-in. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
-              "အကောင့် ဖန်တီးပြီးပါပြီ၊ သို့သော် Supabase email confirmation ကြောင့် sign in မဝင်နိုင်ပါ။ Admin ကို Supabase Auth settings တွင် Confirm email ပိတ်ရန် သို့မဟုတ် Supabase dashboard တွင် အီးမေးလ်ကို အတည်ပြုရန် တောင်းဆိုပါ။",
-            ),
-          );
-        }
+      const outcome = await submitEmailAuth(client, { mode, email, password, confirmPassword }, t);
+      if (outcome.status === "signed-in") {
+        setPassword("");
+        setConfirmPassword("");
         return;
       }
-      const { error: signInError } = await client.auth.signInWithPassword({
-        email: nextEmail,
-        password,
-      });
-      if (!signInError) return;
-      if (
-        signInError.code === "email_not_confirmed" ||
-        signInError.message.toLowerCase().includes("email not confirmed")
-      ) {
-        setError(
-          t(
-            "This email is not confirmed. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
-            "ဤအီးမေးလ်ကို အတည်မပြုရသေးပါ။ Admin ကို Supabase Auth settings တွင် Confirm email ပိတ်ရန် သို့မဟုတ် Supabase dashboard တွင် အီးမေးလ်ကို အတည်ပြုရန် တောင်းဆိုပါ။",
-          ),
-        );
-      } else if (signInError.status === 429) {
-        setError(
-          t(
-            "Too many attempts. Wait a moment, then try again.",
-            "ကြိုးစားမှု များလွန်းနေသည်။ ခဏစောင့်ပြီး ထပ်စမ်းပါ။",
-          ),
-        );
-      } else {
-        setError(t("Invalid email or password.", "အီးမေးလ် သို့မဟုတ် စကားဝှက် မှားနေသည်။"));
+      if (outcome.status === "signed-up") {
+        switchToSignIn(outcome.email);
+        setNotice(signUpSuccessMessage(t));
+        return;
       }
+      if (outcome.status === "existing-account") {
+        switchToSignIn(outcome.email);
+      }
+      setError(outcome.message);
     } catch {
       setError(
         t(
@@ -299,26 +241,28 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
           onChange={(event) => setEmail(event.target.value)}
         />
         <label htmlFor="account-password">{t("Password", "စကားဝှက်")}</label>
-        <input
+        <PasswordField
           id="account-password"
           name="password"
-          type="password"
           autoComplete={mode === "signup" ? "new-password" : "current-password"}
-          minLength={8}
+          minLength={mode === "signup" ? MIN_PASSWORD_LENGTH : undefined}
           required
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
         />
         {mode === "signup" && (
           <>
             <label htmlFor="account-confirm-password">
               {t("Confirm password", "စကားဝှက် ထပ်မံထည့်ပါ")}
             </label>
-            <input
+            <PasswordField
               id="account-confirm-password"
               name="confirmPassword"
-              type="password"
               autoComplete="new-password"
-              minLength={8}
+              minLength={MIN_PASSWORD_LENGTH}
               required
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
             />
           </>
         )}
@@ -334,6 +278,8 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
           type="button"
           onClick={() => {
             setMode(mode === "signup" ? "signin" : "signup");
+            setPassword("");
+            setConfirmPassword("");
             setError("");
             setNotice("");
           }}
