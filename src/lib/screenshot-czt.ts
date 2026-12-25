@@ -1,8 +1,13 @@
 import { z } from "zod";
 import {
+  buildKeyLevelsPanel,
+  buildLimitPlans,
+  buildScreenshotUnverifiedBias,
   frameCode,
   timeframeSeconds,
   type AnalysisSection,
+  type KeyLevelsPanel,
+  type LimitPlans,
   type MarketCandle,
   type ScannerScanResponse,
   type ScannerTimeframe,
@@ -649,6 +654,47 @@ export function evaluateScreenshotCzt(input: {
       ? ((windowLast.close - windowFirst.close) / windowFirst.close) * 100
       : 0;
   const hasStructure = candles.length >= 12 && atr > 0 && Boolean(last);
+  const priceBars = candles.map((candle) => ({ high: candle.high, low: candle.low }));
+  const keyLevels: KeyLevelsPanel = buildKeyLevelsPanel({
+    candles: priceBars,
+    atr,
+    spot: marketPrice > 0 ? marketPrice : (last?.close ?? 0),
+    previousDay: null,
+    profile: null,
+    extraSwingHighs: readSwingHighs,
+    extraSwingLows: readSwingLows,
+    source: "Visible screenshot candles only (no volume profile, previous-day levels or news)",
+  });
+  const canMapLimitPlans =
+    read.readable &&
+    symbolMatches &&
+    timeframeMatches &&
+    hasStructure &&
+    marketPrice > 0 &&
+    atr > 0 &&
+    candles.length >= 6;
+  const limitPlans: LimitPlans = canMapLimitPlans
+    ? buildLimitPlans({
+        candles: priceBars,
+        atr,
+        spot: marketPrice,
+        timeframe,
+        now,
+        keyLevels,
+        spotSource:
+          confirmedPrice !== null ? "Confirmed screenshot price" : "AI-read screenshot price",
+      })
+    : {
+        active: [],
+        skipped: [],
+        expiryCandles: 2,
+        entriesPausedReason: null,
+        entriesPausedReasonMy: null,
+        spot: round(marketPrice, 2),
+        spotSource: "Screenshot price",
+        checkedAt,
+      };
+  const newsBias = buildScreenshotUnverifiedBias(checkedAt);
 
   const trendText =
     trend === "unclear" || !windowFirst || !windowLast
@@ -895,6 +941,9 @@ export function evaluateScreenshotCzt(input: {
     candles: chartCandles,
     analysisSections,
     mentorBurmese,
+    keyLevels,
+    limitPlans,
+    newsBias,
     screenshot: {
       label: SCREENSHOT_ESTIMATE_LABEL,
       requestedTimeframe: timeframe,

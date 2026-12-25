@@ -7,6 +7,8 @@ import {
   computeBasis,
   isScannerScanTimeframe,
   SCANNER_TIMEFRAMES,
+  type NewsEvent,
+  type PreviousDayLevels,
   type ScannerScanResponse,
   type ScannerTimeframe,
   type SpotMeta,
@@ -306,10 +308,11 @@ export const Route = createFileRoute("/api/scanner/analyze")({
         const signal = AbortSignal.any([request.signal, deadline]);
         try {
           const timeframe = requestedTimeframe;
-          const [candleResult, newsResult, spotResult] = await Promise.allSettled([
+          const [candleResult, newsResult, spotResult, dailyResult] = await Promise.allSettled([
             fetchGoldCandles(timeframe, signal),
             getNewsPayload(signal),
             fetchSpotQuote(signal),
+            timeframe === "1D" ? Promise.resolve(null) : fetchGoldCandles("1D", signal),
           ]);
           if (deadline.aborted) throw new Error("Scan request timeout after 12 seconds.");
           if (candleResult.status === "rejected") {
@@ -376,10 +379,57 @@ export const Route = createFileRoute("/api/scanner/analyze")({
             };
           }
 
+          const liveSpotQuote = spotResult.status === "fulfilled" ? spotResult.value : null;
+          const liveSpotAt = liveSpotQuote ? Date.parse(liveSpotQuote.updatedAt) : NaN;
+          const liveSpotFresh = Boolean(
+            liveSpotQuote &&
+            Number.isFinite(liveSpotQuote.price) &&
+            liveSpotQuote.price > 0 &&
+            Number.isFinite(liveSpotAt) &&
+            Math.abs(Date.now() - liveSpotAt) <= 10 * 60_000 &&
+            !liveSpotQuote.stale,
+          );
+          const liveSpot = liveSpotFresh && liveSpotQuote ? liveSpotQuote.price : null;
+          const liveSpotSource = liveSpotFresh
+            ? `Live spot quote (${liveSpotQuote?.source ?? "spot feed"})`
+            : "Latest completed candle close (live spot unavailable)";
+
+          const dailyFeed =
+            timeframe === "1D"
+              ? candleFeed
+              : dailyResult.status === "fulfilled" && dailyResult.value
+                ? dailyResult.value
+                : null;
+          let previousDay: PreviousDayLevels | null = null;
+          if (dailyFeed && dailyFeed.candles.length > 0) {
+            const lastDaily = dailyFeed.candles.at(-1)!;
+            previousDay = {
+              high: Number((lastDaily.high - basis).toFixed(2)),
+              low: Number((lastDaily.low - basis).toFixed(2)),
+              date: new Date(lastDaily.time * 1000).toISOString(),
+            };
+          }
+
+          const usdCalendar = news.usdCalendar;
+          const events: NewsEvent[] = [
+            ...news.items,
+            ...(usdCalendar?.available
+              ? usdCalendar.events.map((event) => ({
+                  title: event.title,
+                  impact: event.impact,
+                  timestamp: event.timestamp,
+                  kind: "calendar" as const,
+                  actual: event.actual,
+                  forecast: event.forecast,
+                  previous: event.previous,
+                }))
+              : []),
+          ];
+
           const active = getMarketSession(now);
           const analysis = analyzeCzt({
             candles: engineCandles,
-            events: news.items,
+            events,
             newsFetchedAt: news.fetchedAt,
             now,
             sessionOpen: !active.closed,
@@ -389,7 +439,23 @@ export const Route = createFileRoute("/api/scanner/analyze")({
             marketSource: candleFeed.source,
             delayed: candleFeed.delayed,
           });
-          const insights = buildScannerInsights({ candles: spotCandles, analysis, timeframe });
+          const insights = buildScannerInsights({
+            candles: spotCandles,
+            analysis,
+            timeframe,
+            previousDay,
+            liveSpot,
+            liveSpotSource,
+            calendar: usdCalendar
+              ? {
+                  available: usdCalendar.available,
+                  fetchedAt: usdCalendar.fetchedAt,
+                  source: usdCalendar.source,
+                  releases: usdCalendar.events,
+                  ...(usdCalendar.reason ? { reason: usdCalendar.reason } : {}),
+                }
+              : null,
+          });
           const payload: ScannerScanResponse = {
             ...analysis,
             ...insights,
