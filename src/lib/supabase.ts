@@ -159,6 +159,23 @@ export function getSupabaseClient(): SupabaseClient<Database> | null {
   return singleton;
 }
 
+// Sign-up runs on a throwaway client that never persists its session. The shared
+// app client therefore never receives a SIGNED_IN session, so the new account
+// always goes through the explicit sign-in step without a sign-out request.
+export function createEmailSignupClient(): SupabaseClient<Database> | null {
+  const url = publicEnv.NEXT_PUBLIC_SUPABASE_URL;
+  const key = publicEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return null;
+  return createClient<Database>(url, key, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storageKey: "delta-vault-signup",
+    },
+  });
+}
+
 export async function getVaultAccessToken(): Promise<string | null> {
   const client = getSupabaseClient();
   if (!client) return null;

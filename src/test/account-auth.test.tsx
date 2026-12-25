@@ -1,16 +1,19 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockGetSupabaseClient, mockSignUp, mockSignIn, mockSignOut } = vi.hoisted(() => ({
-  mockGetSupabaseClient: vi.fn(),
-  mockSignUp: vi.fn(),
-  mockSignIn: vi.fn(),
-  mockSignOut: vi.fn(),
-}));
+const { mockGetSupabaseClient, mockCreateSignupClient, mockSignUp, mockSignIn, mockSignOut } =
+  vi.hoisted(() => ({
+    mockGetSupabaseClient: vi.fn(),
+    mockCreateSignupClient: vi.fn(),
+    mockSignUp: vi.fn(),
+    mockSignIn: vi.fn(),
+    mockSignOut: vi.fn(),
+  }));
 
 vi.mock("@/lib/supabase", () => ({
   getSupabaseClient: mockGetSupabaseClient,
+  createEmailSignupClient: mockCreateSignupClient,
 }));
 
 import { AccountPanel } from "@/components/subscriptions";
@@ -19,9 +22,16 @@ const mockClient = {
   auth: {
     getSession: vi.fn(async () => ({ data: { session: null }, error: null })),
     onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
-    signUp: mockSignUp,
     signInWithPassword: mockSignIn,
     signOut: mockSignOut,
+  },
+};
+
+// Sign-up runs on a separate, non-persistent client; the shared client never
+// receives a session and is never signed out.
+const mockSignupClient = {
+  auth: {
+    signUp: mockSignUp,
   },
 };
 
@@ -49,16 +59,21 @@ function fillSignUp(email: string, password: string, confirmPassword: string) {
 describe("DELTA VAULT email and password authentication", () => {
   beforeEach(() => {
     mockGetSupabaseClient.mockReturnValue(mockClient);
+    mockCreateSignupClient.mockReturnValue(mockSignupClient);
     mockSignUp.mockReset();
     mockSignIn.mockReset();
     mockSignOut.mockReset();
-    mockSignUp.mockResolvedValue({ data: { session: { access_token: "signed-in" } }, error: null });
+    mockSignUp.mockResolvedValue({
+      data: { session: { access_token: "signed-in" }, user: { identities: [{ id: "1" }] } },
+      error: null,
+    });
     mockSignIn.mockResolvedValue({ error: null });
     mockSignOut.mockResolvedValue({ error: null });
   });
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -72,18 +87,24 @@ describe("DELTA VAULT email and password authentication", () => {
     expect(mockSignUp).not.toHaveBeenCalled();
   });
 
-  it("signs out after signup, switches to sign in and prefills the email", async () => {
+  it("creates the account without signing out, shows the success screen, then signs in with the email prefilled", async () => {
     renderAccountPanel();
     await openSignUpForm();
     fillSignUp("Trader@Example.com", "secure-password", "secure-password");
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Sign up successful");
+    const success = await screen.findByRole("status");
+    expect(success).toHaveTextContent("Account created");
+    expect(success).toHaveTextContent("trader@example.com");
     expect(mockSignUp).toHaveBeenCalledWith({
       email: "trader@example.com",
       password: "secure-password",
     });
-    expect(mockSignOut).toHaveBeenCalled();
+    expect(Reflect.get(mockClient.auth, "signUp")).toBeUndefined();
+    expect(mockSignOut).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue to sign in" }));
+
     expect(screen.getByLabelText("Email address")).toHaveValue("trader@example.com");
     expect(screen.getByLabelText("Password")).toHaveValue("");
     expect(screen.queryByLabelText("Confirm password")).toBeNull();
@@ -105,6 +126,75 @@ describe("DELTA VAULT email and password authentication", () => {
     );
     expect(screen.getByLabelText("Email address")).toHaveValue("trader@example.com");
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("treats a hidden existing account as already registered", async () => {
+    mockSignUp.mockResolvedValue({
+      data: { user: { identities: [] }, session: null },
+      error: null,
+    });
+    renderAccountPanel();
+    await openSignUpForm();
+    fillSignUp("trader@example.com", "secure-password", "secure-password");
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This email is already registered. Sign in instead.",
+    );
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("shows a slow-network hint and ends loading after the 15 second timeout", async () => {
+    mockSignUp.mockReturnValue(new Promise(() => {}));
+    renderAccountPanel();
+    await openSignUpForm();
+    fillSignUp("trader@example.com", "secure-password", "secure-password");
+
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByRole("button", { name: "Creating account…" })).toBeDisabled();
+    expect(screen.queryByText(/still working on it/)).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    expect(screen.getByRole("button", { name: "Slow connection — still trying…" })).toBeDisabled();
+    expect(screen.getByText(/still working on it/)).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("creating your account timed out");
+    expect(screen.getByRole("button", { name: "Create account" })).toBeEnabled();
+    expect(screen.getByLabelText("Email address")).toHaveValue("trader@example.com");
+  });
+
+  it("ignores double submits while a request is in flight", async () => {
+    let finishSignUp: (value: unknown) => void = () => {};
+    mockSignUp.mockReturnValue(
+      new Promise((resolve) => {
+        finishSignUp = resolve;
+      }),
+    );
+    renderAccountPanel();
+    await openSignUpForm();
+    fillSignUp("trader@example.com", "secure-password", "secure-password");
+    const form = screen.getByRole("button", { name: "Create account" }).closest("form")!;
+
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(mockSignUp).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishSignUp({
+        data: { session: null, user: { identities: [{ id: "1" }] } },
+        error: null,
+      });
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent("Account created");
   });
 
   it("confirms a legacy unconfirmed account after the password is verified and retries sign in", async () => {

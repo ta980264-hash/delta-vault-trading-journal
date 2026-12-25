@@ -1,4 +1,5 @@
 import type { AuthError, SupabaseClient } from "@supabase/supabase-js";
+import { createEmailSignupClient } from "@/lib/supabase";
 
 export type EmailAuthMode = "signin" | "signup";
 export type Translate = (english: string, burmese: string) => string;
@@ -7,11 +8,17 @@ export type EmailAuthOutcome =
   | { status: "signed-in" }
   | { status: "signed-up"; email: string }
   | { status: "existing-account"; email: string; message: string }
+  | { status: "timeout"; email: string; message: string }
   | { status: "error"; message: string };
 
 export const MIN_PASSWORD_LENGTH = 8;
+export const AUTH_REQUEST_TIMEOUT_MS = 15_000;
+export const AUTH_SLOW_NETWORK_HINT_MS = 6_000;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+const TIMED_OUT = Symbol("auth-request-timed-out");
+type TimedOut = typeof TIMED_OUT;
 
 function authCopy(t: Translate) {
   return {
@@ -38,6 +45,22 @@ function authCopy(t: Translate) {
       "Your account still needs email confirmation. Please try signing in again.",
       "သင့်အကောင့်ကို အီးမေးလ် အတည်ပြုရန် လိုနေသေးသည်။ Sign in ထပ်ဝင်ကြည့်ပါ။",
     ),
+    slowSignUp: t(
+      "Your connection is too slow, so creating your account timed out. If the account was created, sign in with your email and password.",
+      "သင့်အင်တာနက် နှေးလွန်းသဖြင့် အကောင့်ဖန်တီးမှု အချိန်ကုန်သွားသည်။ အကောင့် ဖန်တီးပြီးသားဖြစ်ပါက သင့်အီးမေးလ်နှင့် စကားဝှက်ဖြင့် Sign in ဝင်ပါ။",
+    ),
+    slowSignIn: t(
+      "Your connection is too slow, so signing in timed out. Check your internet connection and try again.",
+      "သင့်အင်တာနက် နှေးလွန်းသဖြင့် Sign in မပြီးမြောက်ပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ပြီး ထပ်စမ်းပါ။",
+    ),
+    network: t(
+      "We could not reach the server. Check your internet connection and try again.",
+      "ဆာဗာကို မချိတ်ဆက်နိုင်ပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ပြီး ထပ်စမ်းပါ။",
+    ),
+    unavailable: t(
+      "Account service is temporarily unavailable. Please try again later.",
+      "အကောင့်ဝန်ဆောင်မှုကို ယာယီ မရနိုင်ပါ။ နောက်မှ ထပ်စမ်းပါ။",
+    ),
     generic: t(
       "We could not complete that request. Check your details and try again.",
       "ထိုတောင်းဆိုမှုကို မပြီးမြောက်နိုင်ပါ။ အချက်အလက်များကို စစ်ပြီး ထပ်စမ်းပါ။",
@@ -45,10 +68,25 @@ function authCopy(t: Translate) {
   };
 }
 
-export function signUpSuccessMessage(t: Translate) {
-  return t(
-    "Sign up successful. Sign in with your email and password.",
-    "Sign up အောင်မြင်ပါသည်။ သင့်အီးမေးလ်နှင့် စကားဝှက်ဖြင့် Sign in ဝင်ပါ။",
+async function withTimeout<T>(work: Promise<T>, timeoutMs: number): Promise<T | TimedOut> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<TimedOut>((resolve) => {
+    timer = setTimeout(() => resolve(TIMED_OUT), Math.max(0, timeoutMs));
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+function isNetworkFailure(error: unknown): boolean {
+  if (error instanceof TypeError) return true;
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as Partial<AuthError> & { name?: string };
+  if (candidate.name === "AuthRetryableFetchError" || candidate.status === 0) return true;
+  return /failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(
+    candidate.message ?? "",
   );
 }
 
@@ -63,6 +101,7 @@ function isExistingAccountError(error: AuthError) {
 
 function mapAuthError(error: AuthError, t: Translate): string {
   const copy = authCopy(t);
+  if (isNetworkFailure(error)) return copy.network;
   if (isExistingAccountError(error)) return copy.alreadyRegistered;
   if (error.code === "weak_password") return copy.weakPassword;
   if (error.code === "email_address_invalid") return copy.invalidEmail;
@@ -102,12 +141,17 @@ function validateCredentials(
   return null;
 }
 
-async function confirmLegacyAccount(email: string, password: string): Promise<boolean> {
+async function confirmLegacyAccount(
+  email: string,
+  password: string,
+  timeoutMs: number,
+): Promise<boolean> {
   try {
     const response = await fetch("/api/auth/confirm-account", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),
+      signal: AbortSignal.timeout(Math.max(1_000, timeoutMs)),
     });
     if (!response.ok) return false;
     const payload = (await response.json()) as { ok?: boolean };
@@ -124,43 +168,80 @@ export type EmailAuthInput = {
   confirmPassword?: string;
 };
 
+export type EmailAuthOptions = {
+  timeoutMs?: number;
+  signupClient?: Pick<SupabaseClient, "auth"> | null;
+};
+
+type SignUpResult = Awaited<ReturnType<SupabaseClient["auth"]["signUp"]>>;
+type SignInResult = Awaited<ReturnType<SupabaseClient["auth"]["signInWithPassword"]>>;
+
 export async function submitEmailAuth(
   client: SupabaseClient,
   input: EmailAuthInput,
   t: Translate,
+  options: EmailAuthOptions = {},
 ): Promise<EmailAuthOutcome> {
+  const copy = authCopy(t);
   const email = input.email.trim().toLowerCase();
   const password = input.password;
   const invalid = validateCredentials(input.mode, email, password, input.confirmPassword ?? "", t);
   if (invalid) return { status: "error", message: invalid };
 
+  const deadline = Date.now() + (options.timeoutMs ?? AUTH_REQUEST_TIMEOUT_MS);
+  const remaining = () => deadline - Date.now();
+
   if (input.mode === "signup") {
-    const { data, error } = await client.auth.signUp({ email, password });
+    const signupClient = options.signupClient ?? createEmailSignupClient();
+    if (!signupClient) return { status: "error", message: copy.unavailable };
+
+    let result: SignUpResult | TimedOut;
+    try {
+      result = await withTimeout(signupClient.auth.signUp({ email, password }), remaining());
+    } catch (thrown) {
+      return { status: "error", message: isNetworkFailure(thrown) ? copy.network : copy.generic };
+    }
+    if (result === TIMED_OUT) return { status: "timeout", email, message: copy.slowSignUp };
+
+    const { data, error } = result;
     if (error) {
       if (isExistingAccountError(error)) {
-        return { status: "existing-account", email, message: authCopy(t).alreadyRegistered };
+        return { status: "existing-account", email, message: copy.alreadyRegistered };
       }
       return { status: "error", message: mapAuthError(error, t) };
     }
     // Supabase hides existing emails behind a fake user with no identities.
     if (data.user && data.user.identities?.length === 0) {
-      return { status: "existing-account", email, message: authCopy(t).alreadyRegistered };
+      return { status: "existing-account", email, message: copy.alreadyRegistered };
     }
-    // New accounts always go through an explicit sign in right after sign up.
-    if (data.session) await client.auth.signOut();
+    // Any session returned by the throwaway signup client is discarded with it,
+    // so there is no signOut() round-trip before the explicit sign-in step.
     return { status: "signed-up", email };
   }
 
-  const attempt = await client.auth.signInWithPassword({ email, password });
+  let attempt: SignInResult | TimedOut;
+  try {
+    attempt = await withTimeout(client.auth.signInWithPassword({ email, password }), remaining());
+  } catch (thrown) {
+    return { status: "error", message: isNetworkFailure(thrown) ? copy.network : copy.generic };
+  }
+  if (attempt === TIMED_OUT) return { status: "timeout", email, message: copy.slowSignIn };
   if (!attempt.error) return { status: "signed-in" };
 
   if (isEmailNotConfirmed(attempt.error)) {
     // Supabase reports email_not_confirmed only after the password is verified,
     // so legacy accounts created before confirmation was turned off can be confirmed safely.
-    if (await confirmLegacyAccount(email, password)) {
-      const retry = await client.auth.signInWithPassword({ email, password });
+    if (remaining() <= 0) return { status: "timeout", email, message: copy.slowSignIn };
+    if (await confirmLegacyAccount(email, password, remaining())) {
+      let retry: SignInResult | TimedOut;
+      try {
+        retry = await withTimeout(client.auth.signInWithPassword({ email, password }), remaining());
+      } catch (thrown) {
+        return { status: "error", message: isNetworkFailure(thrown) ? copy.network : copy.generic };
+      }
+      if (retry === TIMED_OUT) return { status: "timeout", email, message: copy.slowSignIn };
       if (!retry.error) return { status: "signed-in" };
-      return { status: "error", message: authCopy(t).unconfirmed };
+      return { status: "error", message: copy.unconfirmed };
     }
   }
   return { status: "error", message: mapAuthError(attempt.error, t) };

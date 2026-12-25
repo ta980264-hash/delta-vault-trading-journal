@@ -33,7 +33,8 @@ import { evaluateScreenshotCzt, type ScreenshotEstimateMeta } from "@/lib/screen
 import { ScannerScanOverlay } from "@/components/scanner-scan-overlay";
 import { ScannerResultCard } from "@/components/scanner-result";
 import { useLanguage } from "@/lib/i18n";
-import { MIN_PASSWORD_LENGTH, signUpSuccessMessage, submitEmailAuth } from "@/lib/email-auth";
+import { MIN_PASSWORD_LENGTH } from "@/lib/email-auth";
+import { useEmailAuthForm } from "@/hooks/use-email-auth-form";
 import { PasswordField } from "@/components/password-field";
 
 const supabase = getSupabaseClient();
@@ -89,13 +90,7 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   );
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [authMessage, setAuthMessage] = useState("");
-  const [authError, setAuthError] = useState("");
-  const [authBusy, setAuthBusy] = useState(false);
+  const authForm = useEmailAuthForm(supabase);
   const [mode, setMode] = useState<ScannerMode>(
     isScannerScanTimeframe(timeframe) ? "automated" : "screenshot",
   );
@@ -120,9 +115,6 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   useEffect(() => {
     if (!supabase) {
       setAuthReady(true);
-      setAuthError(
-        "Supabase client settings are unavailable. Check the project environment variables.",
-      );
       return;
     }
     let active = true;
@@ -132,10 +124,15 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
       setAuthReady(true);
     });
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      setAuthReady(true);
-      void queryClient.invalidateQueries({ queryKey: ["scanner-signals"] });
-      void queryClient.invalidateQueries({ queryKey: ["scanner-subscription-status"] });
+      // supabase-js awaits every auth listener while session state is changing, so
+      // this callback stays synchronous and hands all work to a separate task.
+      window.setTimeout(() => {
+        if (!active) return;
+        setSession(nextSession);
+        setAuthReady(true);
+        void queryClient.invalidateQueries({ queryKey: ["scanner-signals"] });
+        void queryClient.invalidateQueries({ queryKey: ["scanner-subscription-status"] });
+      }, 0);
     });
     return () => {
       active = false;
@@ -429,60 +426,6 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
     timeframe,
   ]);
 
-  function switchToSignIn(nextEmail: string) {
-    setAuthMode("signin");
-    setEmail(nextEmail);
-    setPassword("");
-    setConfirmPassword("");
-  }
-
-  async function submitAuth(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setAuthError("");
-    setAuthMessage("");
-    const client = supabase;
-    if (!client) {
-      setAuthError(
-        t(
-          "Account service is temporarily unavailable. Please try again later.",
-          "အကောင့်ဝန်ဆောင်မှုကို ယာယီ မရနိုင်ပါ။ နောက်မှ ထပ်စမ်းပါ။",
-        ),
-      );
-      return;
-    }
-    setAuthBusy(true);
-    try {
-      const outcome = await submitEmailAuth(
-        client,
-        { mode: authMode, email, password, confirmPassword },
-        t,
-      );
-      if (outcome.status === "signed-in") {
-        setPassword("");
-        setConfirmPassword("");
-        return;
-      }
-      if (outcome.status === "signed-up") {
-        switchToSignIn(outcome.email);
-        setAuthMessage(signUpSuccessMessage(t));
-        return;
-      }
-      if (outcome.status === "existing-account") {
-        switchToSignIn(outcome.email);
-      }
-      setAuthError(outcome.message);
-    } catch {
-      setAuthError(
-        t(
-          "We could not complete that request. Check your details and try again shortly.",
-          "ထိုတောင်းဆိုမှုကို မပြီးမြောက်နိုင်ပါ။ အချက်အလက်များကို စစ်ပြီး ခဏအကြာ ထပ်စမ်းပါ။",
-        ),
-      );
-    } finally {
-      setAuthBusy(false);
-    }
-  }
-
   function chooseFile(selected?: File) {
     if (!selected) return;
     if (!["image/png", "image/jpeg", "image/webp"].includes(selected.type)) {
@@ -636,9 +579,11 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
     else await queryClient.invalidateQueries({ queryKey: ["scanner-signals", session.user.id] });
   }
 
-  async function signOut() {
+  function signOut() {
     if (!supabase) return;
-    await supabase.auth.signOut();
+    // Local scope clears this device immediately; the server revoke finishes in
+    // the background and must not hold the signed-in view open on a slow network.
+    void supabase.auth.signOut({ scope: "local" }).catch(() => {});
     setSession(null);
     setAutoEnabled(false);
   }
@@ -655,84 +600,122 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   if (!session) {
     return (
       <section className="glass scanner-auth-card">
-        <div className="scanner-auth-mark">
-          <LockKeyhole size={19} />
-        </div>
-        <div className="eyebrow">{t("PRIVATE SIGNAL HISTORY", "ကိုယ်ပိုင် signal မှတ်တမ်း")}</div>
-        <h2>{t("Sign in to your scanner", "သင့် scanner သို့ ဝင်ရန် sign in လုပ်ပါ")}</h2>
-        <p>
-          {t(
-            "Use your DELTA VAULT account to run scans and keep your notes and outcomes private.",
-            "Scan လုပ်ရန်နှင့် သင့်မှတ်စုများကို ကိုယ်ပိုင်ထားရန် DELTA VAULT အကောင့်ကို သုံးပါ။",
-          )}
-        </p>
-        <form className="scanner-auth-form" onSubmit={submitAuth}>
-          <label htmlFor="scanner-email">{t("Email", "အီးမေးလ်")}</label>
-          <input
-            id="scanner-email"
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-          <label htmlFor="scanner-password">{t("Password", "စကားဝှက်")}</label>
-          <PasswordField
-            id="scanner-password"
-            autoComplete={authMode === "signin" ? "current-password" : "new-password"}
-            minLength={authMode === "signup" ? MIN_PASSWORD_LENGTH : undefined}
-            required
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-          {authMode === "signup" && (
-            <>
-              <label htmlFor="scanner-confirm-password">
-                {t("Confirm password", "စကားဝှက် ထပ်မံထည့်ပါ")}
-              </label>
-              <PasswordField
-                id="scanner-confirm-password"
-                autoComplete="new-password"
-                minLength={MIN_PASSWORD_LENGTH}
-                required
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-              />
-            </>
-          )}
-          {authError && (
-            <p className="scanner-inline-error" role="alert">
-              {authError}
-            </p>
-          )}
-          {authMessage && (
-            <p className="scanner-inline-success" role="status">
-              {authMessage}
-            </p>
-          )}
-          <button className="primary-button scanner-submit" type="submit" disabled={authBusy}>
-            {authBusy
-              ? t("Please wait…", "ခဏစောင့်ပါ…")
-              : authMode === "signin"
-                ? t("Sign in", "Sign in")
-                : t("Create account", "အကောင့်ဖန်တီးရန်")}
-          </button>
-        </form>
-        <button
-          className="scanner-text-button"
-          type="button"
-          onClick={() => {
-            setAuthMode(authMode === "signin" ? "signup" : "signin");
-            setPassword("");
-            setConfirmPassword("");
-            setAuthError("");
-            setAuthMessage("");
-          }}
+        <div
+          className={`scanner-auth-mark ${authForm.createdEmail ? "scanner-auth-mark-created" : ""}`}
         >
-          {authMode === "signin"
-            ? t("New to DELTA VAULT? Create an account", "DELTA VAULT အသစ်လား? အကောင့်ဖန်တီးပါ")
-            : t("Already registered? Sign in", "အကောင့်ရှိပြီးလား? Sign in လုပ်ပါ")}
-        </button>
+          {authForm.createdEmail ? <Check size={19} /> : <LockKeyhole size={19} />}
+        </div>
+        {authForm.createdEmail ? (
+          <div role="status">
+            <div className="eyebrow">{t("ACCOUNT CREATED", "အကောင့် ဖန်တီးပြီးပါပြီ")}</div>
+            <h2>{t("Account created", "အကောင့် ဖန်တီးပြီးပါပြီ")}</h2>
+            <p>
+              {t(
+                "Your account is ready. Sign in with your email and password to continue.",
+                "သင့်အကောင့် အသင့်ဖြစ်ပါပြီ။ ဆက်လုပ်ရန် သင့်အီးမေးလ်နှင့် စကားဝှက်ဖြင့် Sign in ဝင်ပါ။",
+              )}
+            </p>
+            <p className="scanner-created-email">{authForm.createdEmail}</p>
+          </div>
+        ) : (
+          <>
+            <div className="eyebrow">
+              {t("PRIVATE SIGNAL HISTORY", "ကိုယ်ပိုင် signal မှတ်တမ်း")}
+            </div>
+            <h2>{t("Sign in to your scanner", "သင့် scanner သို့ ဝင်ရန် sign in လုပ်ပါ")}</h2>
+            <p>
+              {t(
+                "Use your DELTA VAULT account to run scans and keep your notes and outcomes private.",
+                "Scan လုပ်ရန်နှင့် သင့်မှတ်စုများကို ကိုယ်ပိုင်ထားရန် DELTA VAULT အကောင့်ကို သုံးပါ။",
+              )}
+            </p>
+            <form className="scanner-auth-form" onSubmit={authForm.submit}>
+              <label htmlFor="scanner-email">{t("Email", "အီးမေးလ်")}</label>
+              <input
+                id="scanner-email"
+                type="email"
+                autoComplete="email"
+                required
+                value={authForm.email}
+                onChange={(event) => authForm.setEmail(event.target.value)}
+              />
+              <label htmlFor="scanner-password">{t("Password", "စကားဝှက်")}</label>
+              <PasswordField
+                id="scanner-password"
+                autoComplete={authForm.mode === "signin" ? "current-password" : "new-password"}
+                minLength={authForm.mode === "signup" ? MIN_PASSWORD_LENGTH : undefined}
+                required
+                autoFocus={authForm.focusPassword}
+                value={authForm.password}
+                onChange={(event) => authForm.setPassword(event.target.value)}
+              />
+              {authForm.mode === "signup" && (
+                <>
+                  <label htmlFor="scanner-confirm-password">
+                    {t("Confirm password", "စကားဝှက် ထပ်မံထည့်ပါ")}
+                  </label>
+                  <PasswordField
+                    id="scanner-confirm-password"
+                    autoComplete="new-password"
+                    minLength={MIN_PASSWORD_LENGTH}
+                    required
+                    value={authForm.confirmPassword}
+                    onChange={(event) => authForm.setConfirmPassword(event.target.value)}
+                  />
+                </>
+              )}
+              {authForm.error && (
+                <p className="scanner-inline-error" role="alert">
+                  {authForm.error}
+                </p>
+              )}
+              {authForm.busy && authForm.slowNetwork && (
+                <p className="scanner-inline-hint" role="status">
+                  {t(
+                    "Slow connection — still working on it. This stops automatically after 15 seconds.",
+                    "အင်တာနက် နှေးနေသည် — ဆက်လုပ်နေဆဲဖြစ်သည်။ ၁၅ စက္ကန့်ပြည့်ပါက အလိုအလျောက် ရပ်တန့်မည်။",
+                  )}
+                </p>
+              )}
+              <button
+                className="primary-button scanner-submit"
+                type="submit"
+                disabled={authForm.busy}
+                aria-busy={authForm.busy}
+              >
+                {authForm.busy
+                  ? authForm.slowNetwork
+                    ? t("Slow connection — still trying…", "အင်တာနက် နှေးနေသည် — ဆက်လုပ်နေဆဲ…")
+                    : authForm.mode === "signup"
+                      ? t("Creating account…", "အကောင့် ဖန်တီးနေသည်…")
+                      : t("Signing in…", "Sign in ဝင်နေသည်…")
+                  : authForm.mode === "signin"
+                    ? t("Sign in", "Sign in")
+                    : t("Create account", "အကောင့်ဖန်တီးရန်")}
+              </button>
+            </form>
+            <button
+              className="scanner-text-button"
+              type="button"
+              disabled={authForm.busy}
+              onClick={authForm.toggleMode}
+            >
+              {authForm.mode === "signin"
+                ? t("New to DELTA VAULT? Create an account", "DELTA VAULT အသစ်လား? အကောင့်ဖန်တီးပါ")
+                : t("Already registered? Sign in", "အကောင့်ရှိပြီးလား? Sign in လုပ်ပါ")}
+            </button>
+          </>
+        )}
+        {authForm.createdEmail && (
+          <button
+            className="primary-button scanner-submit scanner-created-continue"
+            type="button"
+            onClick={authForm.continueToSignIn}
+            autoFocus
+          >
+            {t("Continue to sign in", "Sign in ဆက်လုပ်ရန်")}
+          </button>
+        )}
         <div className="scanner-auth-foot">
           <ShieldCheck size={14} />{" "}
           {t(

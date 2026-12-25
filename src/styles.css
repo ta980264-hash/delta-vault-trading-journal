@@ -3723,6 +3723,56 @@ blockquote {
   font-size: 14px;
   cursor: pointer;
 }
+.account-icon-created,
+.scanner-auth-mark-created {
+  border-color: color-mix(in oklch, var(--success) 35%, var(--border));
+  background: color-mix(in oklch, var(--success) 8%, transparent);
+  color: var(--success);
+}
+.account-panel-copy .account-created-email,
+.scanner-auth-card .scanner-created-email {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #09090b;
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.scanner-auth-card .scanner-created-email {
+  font-size: 11px;
+  font-family: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
+}
+.account-slow-network,
+.scanner-inline-hint {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.scanner-inline-hint {
+  margin-top: 4px;
+  font-size: 10px;
+}
+.scanner-auth-card [role="status"] p {
+  margin: 8px 0 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.scanner-created-continue {
+  width: 100%;
+  margin-top: 16px;
+}
+.scanner-text-button:disabled,
+.scanner-text-button[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .account-subscription-panel {
   display: flex;
   flex-direction: column;

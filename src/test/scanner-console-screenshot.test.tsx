@@ -25,6 +25,7 @@ const { mockGetSupabaseClient, mockClient } = vi.hoisted(() => {
 
 vi.mock("@/lib/supabase", () => ({
   getSupabaseClient: mockGetSupabaseClient,
+  createEmailSignupClient: vi.fn(() => null),
 }));
 
 import { ScannerConsole } from "@/components/scanner-console";
