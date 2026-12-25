@@ -19,11 +19,13 @@ import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ScannerRouteImport } from './routes/scanner'
 import { Route as ApiFearGreedRouteImport } from './routes/api.fear-greed'
 import { Route as ApiGoldPriceRouteImport } from './routes/api.gold-price'
+import { Route as ApiMentorRouteImport } from './routes/api.mentor'
 import { Route as ApiNewsRouteImport } from './routes/api.news'
 import { Route as ApiAdminActionRouteImport } from './routes/api.admin.action'
 import { Route as ApiAdminRequestsRouteImport } from './routes/api.admin.requests'
 import { Route as ApiAdminSessionRouteImport } from './routes/api.admin.session'
 import { Route as ApiAdminSubscriptionsRouteImport } from './routes/api.admin.subscriptions'
+import { Route as ApiAuthConfirmAccountRouteImport } from './routes/api.auth.confirm-account'
 import { Route as ApiScannerAnalyzeRouteImport } from './routes/api.scanner.analyze'
 
 const IndexRoute = IndexRouteImport.update({
@@ -76,6 +78,11 @@ const ApiGoldPriceRoute = ApiGoldPriceRouteImport.update({
   path: '/api/gold-price',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMentorRoute = ApiMentorRouteImport.update({
+  id: '/api/mentor',
+  path: '/api/mentor',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiNewsRoute = ApiNewsRouteImport.update({
   id: '/api/news',
   path: '/api/news',
@@ -101,6 +108,11 @@ const ApiAdminSubscriptionsRoute = ApiAdminSubscriptionsRouteImport.update({
   path: '/api/admin/subscriptions',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthConfirmAccountRoute = ApiAuthConfirmAccountRouteImport.update({
+  id: '/api/auth/confirm-account',
+  path: '/api/auth/confirm-account',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiScannerAnalyzeRoute = ApiScannerAnalyzeRouteImport.update({
   id: '/api/scanner/analyze',
   path: '/api/scanner/analyze',
@@ -118,11 +130,13 @@ export interface FileRoutesByFullPath {
   '/scanner': typeof ScannerRoute
   '/api/fear-greed': typeof ApiFearGreedRoute
   '/api/gold-price': typeof ApiGoldPriceRoute
+  '/api/mentor': typeof ApiMentorRoute
   '/api/news': typeof ApiNewsRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
   '/api/admin/session': typeof ApiAdminSessionRoute
   '/api/admin/subscriptions': typeof ApiAdminSubscriptionsRoute
+  '/api/auth/confirm-account': typeof ApiAuthConfirmAccountRoute
   '/api/scanner/analyze': typeof ApiScannerAnalyzeRoute
 }
 export interface FileRoutesByTo {
@@ -136,11 +150,13 @@ export interface FileRoutesByTo {
   '/scanner': typeof ScannerRoute
   '/api/fear-greed': typeof ApiFearGreedRoute
   '/api/gold-price': typeof ApiGoldPriceRoute
+  '/api/mentor': typeof ApiMentorRoute
   '/api/news': typeof ApiNewsRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
   '/api/admin/session': typeof ApiAdminSessionRoute
   '/api/admin/subscriptions': typeof ApiAdminSubscriptionsRoute
+  '/api/auth/confirm-account': typeof ApiAuthConfirmAccountRoute
   '/api/scanner/analyze': typeof ApiScannerAnalyzeRoute
 }
 export interface FileRoutesById {
@@ -155,11 +171,13 @@ export interface FileRoutesById {
   '/scanner': typeof ScannerRoute
   '/api/fear-greed': typeof ApiFearGreedRoute
   '/api/gold-price': typeof ApiGoldPriceRoute
+  '/api/mentor': typeof ApiMentorRoute
   '/api/news': typeof ApiNewsRoute
   '/api/admin/action': typeof ApiAdminActionRoute
   '/api/admin/requests': typeof ApiAdminRequestsRoute
   '/api/admin/session': typeof ApiAdminSessionRoute
   '/api/admin/subscriptions': typeof ApiAdminSubscriptionsRoute
+  '/api/auth/confirm-account': typeof ApiAuthConfirmAccountRoute
   '/api/scanner/analyze': typeof ApiScannerAnalyzeRoute
 }
 export interface FileRouteTypes {
@@ -175,11 +193,13 @@ export interface FileRouteTypes {
     | '/scanner'
     | '/api/fear-greed'
     | '/api/gold-price'
+    | '/api/mentor'
     | '/api/news'
     | '/api/admin/action'
     | '/api/admin/requests'
     | '/api/admin/session'
     | '/api/admin/subscriptions'
+    | '/api/auth/confirm-account'
     | '/api/scanner/analyze'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -193,11 +213,13 @@ export interface FileRouteTypes {
     | '/scanner'
     | '/api/fear-greed'
     | '/api/gold-price'
+    | '/api/mentor'
     | '/api/news'
     | '/api/admin/action'
     | '/api/admin/requests'
     | '/api/admin/session'
     | '/api/admin/subscriptions'
+    | '/api/auth/confirm-account'
     | '/api/scanner/analyze'
   id:
     | '__root__'
@@ -211,11 +233,13 @@ export interface FileRouteTypes {
     | '/scanner'
     | '/api/fear-greed'
     | '/api/gold-price'
+    | '/api/mentor'
     | '/api/news'
     | '/api/admin/action'
     | '/api/admin/requests'
     | '/api/admin/session'
     | '/api/admin/subscriptions'
+    | '/api/auth/confirm-account'
     | '/api/scanner/analyze'
   fileRoutesById: FileRoutesById
 }
@@ -230,11 +254,13 @@ export interface RootRouteChildren {
   ScannerRoute: typeof ScannerRoute
   ApiFearGreedRoute: typeof ApiFearGreedRoute
   ApiGoldPriceRoute: typeof ApiGoldPriceRoute
+  ApiMentorRoute: typeof ApiMentorRoute
   ApiNewsRoute: typeof ApiNewsRoute
   ApiAdminActionRoute: typeof ApiAdminActionRoute
   ApiAdminRequestsRoute: typeof ApiAdminRequestsRoute
   ApiAdminSessionRoute: typeof ApiAdminSessionRoute
   ApiAdminSubscriptionsRoute: typeof ApiAdminSubscriptionsRoute
+  ApiAuthConfirmAccountRoute: typeof ApiAuthConfirmAccountRoute
   ApiScannerAnalyzeRoute: typeof ApiScannerAnalyzeRoute
 }
 
@@ -310,6 +336,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGoldPriceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mentor': {
+      id: '/api/mentor'
+      path: '/api/mentor'
+      fullPath: '/api/mentor'
+      preLoaderRoute: typeof ApiMentorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/news': {
       id: '/api/news'
       path: '/api/news'
@@ -345,6 +378,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminSubscriptionsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/confirm-account': {
+      id: '/api/auth/confirm-account'
+      path: '/api/auth/confirm-account'
+      fullPath: '/api/auth/confirm-account'
+      preLoaderRoute: typeof ApiAuthConfirmAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/scanner/analyze': {
       id: '/api/scanner/analyze'
       path: '/api/scanner/analyze'
@@ -366,11 +406,13 @@ const rootRouteChildren: RootRouteChildren = {
   ScannerRoute: ScannerRoute,
   ApiFearGreedRoute: ApiFearGreedRoute,
   ApiGoldPriceRoute: ApiGoldPriceRoute,
+  ApiMentorRoute: ApiMentorRoute,
   ApiNewsRoute: ApiNewsRoute,
   ApiAdminActionRoute: ApiAdminActionRoute,
   ApiAdminRequestsRoute: ApiAdminRequestsRoute,
   ApiAdminSessionRoute: ApiAdminSessionRoute,
   ApiAdminSubscriptionsRoute: ApiAdminSubscriptionsRoute,
+  ApiAuthConfirmAccountRoute: ApiAuthConfirmAccountRoute,
   ApiScannerAnalyzeRoute: ApiScannerAnalyzeRoute,
 }
 export const routeTree = rootRouteImport

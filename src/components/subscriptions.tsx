@@ -1,10 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Check, Copy, ShieldCheck } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { getSupabaseClient, type SubscriptionRow } from "@/lib/supabase";
 import { useLanguage } from "@/lib/i18n";
+import { MIN_PASSWORD_LENGTH } from "@/lib/email-auth";
+import { useEmailAuthForm } from "@/hooks/use-email-auth-form";
+import { PasswordField } from "@/components/password-field";
 
 const ADMIN_EMAIL = "acagaming75@gmail.com";
 const sessionKey = ["vault-session"] as const;
@@ -35,14 +38,16 @@ export function useVaultAccount() {
   useEffect(() => {
     if (!client) return;
     const { data } = client.auth.onAuthStateChange((_event, session) => {
-      queryClient.setQueryData(sessionKey, session);
-      if (session?.user.id) {
-        void queryClient.invalidateQueries({ queryKey: ["vault-subscription", session.user.id] });
-      }
-      const token = session?.access_token ?? null;
-      if (syncedAdminTokens.get(client) === token) return;
-      syncedAdminTokens.set(client, token);
+      // supabase-js awaits every auth listener while session state is changing, so
+      // this callback stays synchronous and hands all work to a separate task.
       window.setTimeout(() => {
+        queryClient.setQueryData(sessionKey, session);
+        if (session?.user.id) {
+          void queryClient.invalidateQueries({ queryKey: ["vault-subscription", session.user.id] });
+        }
+        const token = session?.access_token ?? null;
+        if (syncedAdminTokens.get(client) === token) return;
+        syncedAdminTokens.set(client, token);
         const headers = new Headers();
         if (token) headers.set("Authorization", `Bearer ${token}`);
         void fetch("/api/admin/session", {
@@ -99,130 +104,24 @@ export function useVaultAccount() {
 export function AccountPanel({ compact = false }: { compact?: boolean }) {
   const { t } = useLanguage();
   const { client, user, loading } = useVaultAccount();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const [email, setEmail] = useState("");
-  const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function submitCredentials(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setNotice("");
-    setError("");
-    if (!client) {
-      setError(
-        t(
-          "Account service is temporarily unavailable. Please try again later.",
-          "အကောင့်ဝန်ဆောင်မှုကို ယာယီ မရနိုင်ပါ။ နောက်မှ ထပ်စမ်းပါ။",
-        ),
-      );
-      return;
-    }
-    const data = new FormData(event.currentTarget);
-    const nextEmail = String(data.get("email") ?? "")
-      .trim()
-      .toLowerCase();
-    const password = String(data.get("password") ?? "");
-    const confirmPassword = String(data.get("confirmPassword") ?? "");
-    if (mode === "signup" && password.length < 8) {
-      setError(
-        t(
-          "Password must be at least 8 characters long.",
-          "စကားဝှက်သည် အနည်းဆုံး စာလုံး 8 လုံး ရှိရမည်။",
-        ),
-      );
-      return;
-    }
-    if (mode === "signup" && password !== confirmPassword) {
-      setError(
-        t(
-          "Passwords do not match. Please enter the same password in both fields.",
-          "စကားဝှက်များ မကိုက်ညီပါ။ အကွက်နှစ်ခုစလုံးတွင် တူညီသော စကားဝှက် ထည့်ပါ။",
-        ),
-      );
-      return;
-    }
-    setEmail(nextEmail);
-    setBusy(true);
-    try {
-      if (mode === "signup") {
-        const { data: signUpData, error: signUpError } = await client.auth.signUp({
-          email: nextEmail,
-          password,
-        });
-        if (signUpError) {
-          setError(
-            signUpError.code === "weak_password"
-              ? t(
-                  "Choose a stronger password and try again.",
-                  "ပိုအားကောင်းသော စကားဝှက် ရွေးပြီး ထပ်စမ်းပါ။",
-                )
-              : t(
-                  "We could not create this account. Check your details and try again.",
-                  "ဤအကောင့်ကို ဖန်တီး၍ မရပါ။ အချက်အလက်များကို စစ်ပြီး ထပ်စမ်းပါ။",
-                ),
-          );
-        } else if (signUpData.session) {
-          setNotice(
-            t(
-              "Account created. You are now signed in.",
-              "အကောင့် ဖန်တီးပြီးပါပြီ။ ယခု sign in ဝင်ထားသည်။",
-            ),
-          );
-        } else {
-          setNotice(
-            t(
-              "Account created, but Supabase email confirmation prevented sign-in. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
-              "အကောင့် ဖန်တီးပြီးပါပြီ၊ သို့သော် Supabase email confirmation ကြောင့် sign in မဝင်နိုင်ပါ။ Admin ကို Supabase Auth settings တွင် Confirm email ပိတ်ရန် သို့မဟုတ် Supabase dashboard တွင် အီးမေးလ်ကို အတည်ပြုရန် တောင်းဆိုပါ။",
-            ),
-          );
-        }
-        return;
-      }
-      const { error: signInError } = await client.auth.signInWithPassword({
-        email: nextEmail,
-        password,
-      });
-      if (!signInError) return;
-      if (
-        signInError.code === "email_not_confirmed" ||
-        signInError.message.toLowerCase().includes("email not confirmed")
-      ) {
-        setError(
-          t(
-            "This email is not confirmed. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
-            "ဤအီးမေးလ်ကို အတည်မပြုရသေးပါ။ Admin ကို Supabase Auth settings တွင် Confirm email ပိတ်ရန် သို့မဟုတ် Supabase dashboard တွင် အီးမေးလ်ကို အတည်ပြုရန် တောင်းဆိုပါ။",
-          ),
-        );
-      } else if (signInError.status === 429) {
-        setError(
-          t(
-            "Too many attempts. Wait a moment, then try again.",
-            "ကြိုးစားမှု များလွန်းနေသည်။ ခဏစောင့်ပြီး ထပ်စမ်းပါ။",
-          ),
-        );
-      } else {
-        setError(t("Invalid email or password.", "အီးမေးလ် သို့မဟုတ် စကားဝှက် မှားနေသည်။"));
-      }
-    } catch {
-      setError(
-        t(
-          "We could not complete that request. Check your details and try again shortly.",
-          "ထိုတောင်းဆိုမှုကို မပြီးမြောက်နိုင်ပါ။ အချက်အလက်များကို စစ်ပြီး ခဏအကြာ ထပ်စမ်းပါ။",
-        ),
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+  const form = useEmailAuthForm(client);
+  const [signOutError, setSignOutError] = useState("");
 
   async function signOut() {
     if (!client) return;
-    const { error: signOutError } = await client.auth.signOut();
-    if (signOutError)
-      setError(
-        t("We could not sign you out. Please try again.", "Sign out မလုပ်နိုင်ပါ။ ထပ်စမ်းပါ။"),
-      );
+    setSignOutError("");
+    const signOutFailedCopy = t(
+      "We could not sign you out. Please try again.",
+      "Sign out မလုပ်နိုင်ပါ။ ထပ်စမ်းပါ။",
+    );
+    try {
+      // Local scope clears this device's session before the server revoke, so a
+      // slow network cannot keep the signed-in view on screen.
+      const { error: localSignOutError } = await client.auth.signOut({ scope: "local" });
+      if (localSignOutError) setSignOutError(signOutFailedCopy);
+    } catch {
+      setSignOutError(signOutFailedCopy);
+    }
   }
 
   if (loading)
@@ -252,11 +151,35 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
         <button type="button" className="secondary-button" onClick={signOut}>
           {t("Sign out", "Sign out")}
         </button>
-        {error && (
+        {signOutError && (
           <p className="account-message error" role="alert">
-            {error}
+            {signOutError}
           </p>
         )}
+      </section>
+    );
+  }
+  if (form.createdEmail) {
+    return (
+      <section className={`account-panel ${compact ? "account-panel-compact" : ""}`}>
+        <span className="account-icon account-icon-created" aria-hidden="true">
+          <Check size={18} />
+        </span>
+        <div className="account-panel-copy" role="status">
+          <span className="eyebrow">{t("ACCOUNT CREATED", "အကောင့် ဖန်တီးပြီးပါပြီ")}</span>
+          <h2>{t("Account created", "အကောင့် ဖန်တီးပြီးပါပြီ")}</h2>
+          <p>
+            {t(
+              "Your account is ready. Sign in with your email and password to continue.",
+              "သင့်အကောင့် အသင့်ဖြစ်ပါပြီ။ ဆက်လုပ်ရန် သင့်အီးမေးလ်နှင့် စကားဝှက်ဖြင့် Sign in ဝင်ပါ။",
+            )}
+          </p>
+          <p className="account-created-email">{form.createdEmail}</p>
+        </div>
+        <button type="button" className="primary-button" onClick={form.continueToSignIn}>
+          {t("Continue to sign in", "Sign in ဆက်လုပ်ရန်")}
+          <ArrowRight size={15} aria-hidden="true" />
+        </button>
       </section>
     );
   }
@@ -271,12 +194,12 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
           {t("SECURE ACCOUNT ACCESS", "လုံခြုံသော အကောင့်ဝင်ရောက်မှု")}
         </span>
         <h2>
-          {mode === "signup"
+          {form.mode === "signup"
             ? t("Create your account", "သင့်အကောင့် ဖန်တီးပါ")
             : t("Sign in to DELTA VAULT", "DELTA VAULT သို့ Sign in လုပ်ပါ")}
         </h2>
         <p>
-          {mode === "signup"
+          {form.mode === "signup"
             ? t(
                 "Create an account with your email and password.",
                 "သင့်အီးမေးလ်နှင့် စကားဝှက်ဖြင့် အကောင့် ဖန်တီးပါ။",
@@ -287,7 +210,12 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
               )}
         </p>
       </div>
-      <form className="account-form" onSubmit={submitCredentials}>
+      {form.error && (
+        <p className="account-message error" role="alert">
+          {form.error}
+        </p>
+      )}
+      <form className="account-form" onSubmit={form.submit}>
         <label htmlFor="account-email">{t("Email address", "အီးမေးလ်လိပ်စာ")}</label>
         <input
           id="account-email"
@@ -295,64 +223,66 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
           type="email"
           autoComplete="email"
           required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
+          value={form.email}
+          onChange={(event) => form.setEmail(event.target.value)}
         />
         <label htmlFor="account-password">{t("Password", "စကားဝှက်")}</label>
-        <input
+        <PasswordField
           id="account-password"
           name="password"
-          type="password"
-          autoComplete={mode === "signup" ? "new-password" : "current-password"}
-          minLength={8}
+          autoComplete={form.mode === "signup" ? "new-password" : "current-password"}
+          minLength={form.mode === "signup" ? MIN_PASSWORD_LENGTH : undefined}
           required
+          autoFocus={form.focusPassword}
+          value={form.password}
+          onChange={(event) => form.setPassword(event.target.value)}
         />
-        {mode === "signup" && (
+        {form.mode === "signup" && (
           <>
             <label htmlFor="account-confirm-password">
               {t("Confirm password", "စကားဝှက် ထပ်မံထည့်ပါ")}
             </label>
-            <input
+            <PasswordField
               id="account-confirm-password"
               name="confirmPassword"
-              type="password"
               autoComplete="new-password"
-              minLength={8}
+              minLength={MIN_PASSWORD_LENGTH}
               required
+              value={form.confirmPassword}
+              onChange={(event) => form.setConfirmPassword(event.target.value)}
             />
           </>
         )}
-        <button className="primary-button" type="submit" disabled={busy}>
-          {busy
-            ? t("Please wait…", "ခဏစောင့်ပါ…")
-            : mode === "signup"
+        <button className="primary-button" type="submit" disabled={form.busy} aria-busy={form.busy}>
+          {form.busy
+            ? form.slowNetwork
+              ? t("Slow connection — still trying…", "အင်တာနက် နှေးနေသည် — ဆက်လုပ်နေဆဲ…")
+              : form.mode === "signup"
+                ? t("Creating account…", "အကောင့် ဖန်တီးနေသည်…")
+                : t("Signing in…", "Sign in ဝင်နေသည်…")
+            : form.mode === "signup"
               ? t("Create account", "အကောင့်ဖန်တီးရန်")
               : t("Sign in", "Sign in")}
         </button>
+        {form.busy && form.slowNetwork && (
+          <p className="account-slow-network" role="status">
+            {t(
+              "Slow connection — still working on it. This stops automatically after 15 seconds.",
+              "အင်တာနက် နှေးနေသည် — ဆက်လုပ်နေဆဲဖြစ်သည်။ ၁၅ စက္ကန့်ပြည့်ပါက အလိုအလျောက် ရပ်တန့်မည်။",
+            )}
+          </p>
+        )}
         <button
           className="text-button"
           type="button"
-          onClick={() => {
-            setMode(mode === "signup" ? "signin" : "signup");
-            setError("");
-            setNotice("");
-          }}
+          disabled={form.busy}
+          onClick={form.toggleMode}
         >
-          {mode === "signup"
+          {form.mode === "signup"
             ? t("Already have an account? Sign in", "အကောင့်ရှိပြီးလား? Sign in လုပ်ပါ")
             : t("New here? Create an account", "အသစ်လား? အကောင့်ဖန်တီးပါ")}
         </button>
       </form>
-      {notice && (
-        <p className="account-message" role="status">
-          {notice}
-        </p>
-      )}
-      {error && (
-        <p className="account-message error" role="alert">
-          {error}
-        </p>
-      )}
     </section>
   );
 }

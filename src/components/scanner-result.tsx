@@ -8,9 +8,12 @@ import {
   Check,
   CircleAlert,
   Clock3,
+  Crosshair,
   Gauge,
   Layers,
+  ListChecks,
   LoaderCircle,
+  Newspaper,
   ScanLine,
   ShieldCheck,
   TrendingUp,
@@ -19,7 +22,11 @@ import {
 } from "lucide-react";
 import type {
   AnalysisSection,
+  KeyLevelsPanel,
+  LimitPlan,
+  LimitPlans,
   MarketCandle,
+  NewsBiasPanel,
   ScannerScanResponse,
   WaitPlans,
 } from "@/lib/scanner-analysis";
@@ -44,6 +51,7 @@ const SECTION_ICONS: Record<AnalysisSection["key"], typeof TrendingUp> = {
   trend: TrendingUp,
   keyLevels: Layers,
   liquidity: Waves,
+  plan: ListChecks,
   volume: BarChart3,
   volatility: Gauge,
   news: CalendarClock,
@@ -128,6 +136,9 @@ export function ScannerResultCard({
     : { vah: "VAH", poc: "POC", val: "VAL" };
   const saveLocked =
     (expired && Boolean(screenshot)) || Boolean(screenshot && !screenshot.priceConfirmed);
+  const keyLevels = result.keyLevels ?? fallbackKeyLevels(result, Boolean(screenshot));
+  const limitPlans = result.limitPlans ?? null;
+  const newsBias = result.newsBias ?? null;
 
   return (
     <section
@@ -393,6 +404,16 @@ export function ScannerResultCard({
           ? "ဈေးသည် +1R ရောက်ပါက SL ကို breakeven သို့ ရွှေ့ပါ။ +2R ရောက်ပါက candle ပိတ်မှု အတည်ပြုပြီးမှသာ နောက်ဆုံး structure နောက်တွင် trail လုပ်ပါ။"
           : result.execution.trailRule}
       </p>
+
+      <KeyLevelsBlock levels={keyLevels} screenshot={Boolean(screenshot)} />
+
+      {result.verdict === "WAIT" &&
+        limitPlans &&
+        (limitPlans.active.length > 0 || limitPlans.skipped.length > 0) && (
+          <LimitPlanBlock plans={limitPlans} timeframe={timeframe} />
+        )}
+
+      {newsBias && <NewsBiasBlock bias={newsBias} />}
 
       <div className="result-analysis-grid">
         {sections.map((section) => {
@@ -792,6 +813,322 @@ function checkLabel(label: string, t: (english: string, burmese: string) => stri
     default:
       return label;
   }
+}
+
+function fallbackKeyLevels(result: ScannerScanResponse, screenshot: boolean): KeyLevelsPanel {
+  const market = result.market;
+  return {
+    spot: market.price,
+    poc: screenshot ? null : market.poc,
+    vah: screenshot ? null : market.vah,
+    val: screenshot ? null : market.val,
+    lvn: screenshot ? null : market.lvn,
+    prevDayHigh: null,
+    prevDayLow: null,
+    prevDayDate: null,
+    equalHighs: null,
+    equalHighTouches: 0,
+    equalLows: null,
+    equalLowTouches: 0,
+    swingHighs: [market.swingHigh],
+    swingLows: [market.swingLow],
+    zones: [],
+    items: [],
+    source: "Saved result",
+  };
+}
+
+function KeyLevelsBlock({ levels, screenshot }: { levels: KeyLevelsPanel; screenshot: boolean }) {
+  const { t } = useLanguage();
+  const value = (price: number | null) => (price === null ? "—" : money(price));
+  const chips: Array<{ label: string; price: number | null }> = [
+    { label: "POC", price: levels.poc },
+    { label: "VAH", price: levels.vah },
+    { label: "VAL", price: levels.val },
+    { label: "LVN", price: levels.lvn },
+    { label: t("Prev day high", "မနေ့ high"), price: levels.prevDayHigh },
+    { label: t("Prev day low", "မနေ့ low"), price: levels.prevDayLow },
+    {
+      label: `${t("Equal highs", "Equal highs")}${levels.equalHighTouches > 1 ? ` ×${levels.equalHighTouches}` : ""}`,
+      price: levels.equalHighs,
+    },
+    {
+      label: `${t("Equal lows", "Equal lows")}${levels.equalLowTouches > 1 ? ` ×${levels.equalLowTouches}` : ""}`,
+      price: levels.equalLows,
+    },
+  ];
+  const buyZones = levels.zones.filter((zone) => zone.side === "buy");
+  const sellZones = levels.zones.filter((zone) => zone.side === "sell");
+  return (
+    <section
+      className="key-levels-block"
+      aria-label={t("Key levels and liquidity zones", "အဓိက level နှင့် liquidity zone များ")}
+    >
+      <span className="scanner-section-label">
+        <Layers size={13} aria-hidden="true" />{" "}
+        {t("KEY LEVELS & LIQUIDITY ZONES", "KEY LEVEL နှင့် LIQUIDITY ZONE များ")}
+      </span>
+      <div className="key-level-grid">
+        {chips.map((chip) => (
+          <div key={chip.label} className="key-level-chip">
+            <span>{chip.label}</span>
+            <strong className="numeric">{value(chip.price)}</strong>
+          </div>
+        ))}
+      </div>
+      {(levels.swingHighs.length > 0 || levels.swingLows.length > 0) && (
+        <div className="key-level-swings">
+          <span>
+            <b>{t("Swing highs", "Swing highs")}</b>{" "}
+            {levels.swingHighs.length
+              ? levels.swingHighs.map((price) => money(price)).join(" · ")
+              : "—"}
+          </span>
+          <span>
+            <b>{t("Swing lows", "Swing lows")}</b>{" "}
+            {levels.swingLows.length
+              ? levels.swingLows.map((price) => money(price)).join(" · ")
+              : "—"}
+          </span>
+        </div>
+      )}
+      {(buyZones.length > 0 || sellZones.length > 0) && (
+        <div className="liquidity-zones">
+          <div className="liquidity-zone-row buy">
+            <span className="liquidity-side">
+              {t("Buy-side liquidity · resting above spot", "Buy-side liquidity · spot အထက်")}
+            </span>
+            <div>
+              {buyZones.length ? (
+                buyZones.map((zone) => (
+                  <span key={`buy-${zone.label}-${zone.price}`} className="liquidity-zone-chip">
+                    <b>{zone.label}</b> {money(zone.low)}–{money(zone.high)}
+                  </span>
+                ))
+              ) : (
+                <em>{t("No pool mapped above spot", "အပေါ်တွင် မတွေ့ပါ")}</em>
+              )}
+            </div>
+          </div>
+          <div className="liquidity-zone-row sell">
+            <span className="liquidity-side">
+              {t("Sell-side liquidity · resting below spot", "Sell-side liquidity · spot အောက်")}
+            </span>
+            <div>
+              {sellZones.length ? (
+                sellZones.map((zone) => (
+                  <span key={`sell-${zone.label}-${zone.price}`} className="liquidity-zone-chip">
+                    <b>{zone.label}</b> {money(zone.low)}–{money(zone.high)}
+                  </span>
+                ))
+              ) : (
+                <em>{t("No pool mapped below spot", "အောက်တွင် မတွေ့ပါ")}</em>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {screenshot ? (
+        <p className="key-levels-note">
+          {t(
+            "Screenshot estimate: only visible swing points, equal highs/lows and candle-derived levels are mapped. Volume profile (POC/VAH/VAL), previous-day high/low and news are not verified and are never invented.",
+            "Screenshot ခန့်မှန်းချက် — မြင်ရသော swing point, equal highs/lows နှင့် candle မှ level များသာ ဖော်ပြထားသည်။ Volume profile (POC/VAH/VAL)၊ မနေ့ high/low နှင့် သတင်းကို အတည်မပြုနိုင်ပါ၊ ခန့်မှန်းမထည့်ပါ။",
+          )}
+        </p>
+      ) : (
+        (levels.prevDayHigh === null || levels.prevDayLow === null) && (
+          <p className="key-levels-note">
+            {t(
+              "Previous-day high/low is unavailable for this scan; no level was assumed.",
+              "ဤ scan အတွက် မနေ့ high/low မရနိုင်ပါ — ခန့်မှန်းမထည့်ပါ။",
+            )}
+          </p>
+        )
+      )}
+    </section>
+  );
+}
+
+function LimitPlanCard({ plan }: { plan: LimitPlan }) {
+  const { t, isBurmese } = useLanguage();
+  const isBuy = plan.direction === "BUY";
+  return (
+    <article className={`limit-plan ${isBuy ? "buy" : "sell"}`}>
+      <header>
+        <span className={`wait-dir ${isBuy ? "buy" : "sell"}`}>
+          {isBuy ? (
+            <ArrowUpRight size={15} aria-hidden="true" />
+          ) : (
+            <ArrowDownRight size={15} aria-hidden="true" />
+          )}
+          {isBuy ? t("BUY LIMIT", "BUY LIMIT") : t("SELL LIMIT", "SELL LIMIT")}
+        </span>
+        <span className="limit-plan-expiry">
+          <Clock3 size={12} aria-hidden="true" />{" "}
+          {isBurmese ? plan.expiryLabelMy : plan.expiryLabel}
+        </span>
+      </header>
+      <div className="limit-zone">
+        <span>{t("Limit zone", "Limit zone")}</span>
+        <strong className="numeric">
+          {money(plan.zone.low)} – {money(plan.zone.high)}
+        </strong>
+        <small>{isBurmese ? plan.basisMy : plan.basis}</small>
+      </div>
+      <div className="result-levels limit-plan-grid">
+        <Level label={t("Entry (limit)", "Entry (limit)")} value={plan.entry} />
+        <Level
+          label={t("Stop loss", "Stop loss")}
+          value={plan.stopLoss}
+          tag="SL"
+          tagTone="risk"
+          digits={2}
+        />
+        <Level
+          label={t("Take profit", "Take profit")}
+          value={plan.takeProfit}
+          tag="TP"
+          tagTone="profit"
+          digits={2}
+        />
+        <Level label="R : R" value={plan.riskReward} prefix="1:" digits={2} />
+      </div>
+      <p className="limit-plan-reason">{isBurmese ? plan.reasonMy : plan.reason}</p>
+      <p className="limit-plan-invalidation">
+        <b>{t("Invalidation", "ပျက်ပြယ်မှု")}:</b>{" "}
+        {isBurmese ? plan.invalidationMy : plan.invalidation}
+      </p>
+      <p className="limit-plan-scenario">{isBurmese ? plan.scenarioMy : plan.scenario}</p>
+      <p className="limit-plan-expiry-at">
+        {t("Expires", "သက်တမ်းကုန်ချိန်")} {dateTime(plan.expiresAt)} ·{" "}
+        {t("checked at spot", "စစ်ဆေးသည့် spot")} {money(plan.spotAtCheck)}
+      </p>
+    </article>
+  );
+}
+
+function LimitPlanBlock({ plans, timeframe }: { plans: LimitPlans; timeframe: string }) {
+  const { t, isBurmese } = useLanguage();
+  const paused = isBurmese
+    ? (plans.entriesPausedReasonMy ?? plans.entriesPausedReason)
+    : plans.entriesPausedReason;
+  const expiryCandles =
+    plans.active[0]?.expiryCandles ?? plans.skipped[0]?.expiryCandles ?? plans.expiryCandles;
+  return (
+    <section
+      className="limit-plans"
+      aria-label={t("Limit plan for no market entry", "Market entry မရှိချိန် Limit plan")}
+    >
+      <div className="limit-plans-head">
+        <span className="scanner-section-label">
+          <Crosshair size={13} aria-hidden="true" />{" "}
+          {t("LIMIT PLAN · NO MARKET ENTRY", "LIMIT PLAN · MARKET ENTRY မရှိ")}
+        </span>
+        <p>
+          {t(
+            "No confirmed market entry, so the engine maps passive Buy/Sell Limit zones at key levels with SL, TP (minimum 1:3), invalidation and expiry. Every zone is checked against the live spot price — a zone price has already passed is skipped.",
+            "Market entry အတည်ပြုချက် မရသောကြောင့် key level များတွင် Buy/Sell Limit zone များကို SL, TP (အနည်းဆုံး 1:3)၊ invalidation နှင့် expiry ဖြင့် ဖော်ပြသည်။ zone တစ်ခုချင်းစီကို လက်ရှိ spot ဈေးနှင့် စစ်ဆေးပြီး ဈေးဖြတ်သွားပြီးသော zone များကို ချန်လှပ်ထားသည်။",
+          )}
+        </p>
+        {paused && (
+          <p className="limit-paused" role="status">
+            <CircleAlert size={13} aria-hidden="true" /> {paused}
+          </p>
+        )}
+      </div>
+      {plans.active.length > 0 && (
+        <div className="limit-plan-list">
+          {plans.active.map((plan) => (
+            <LimitPlanCard key={`${plan.direction}-${plan.entry}`} plan={plan} />
+          ))}
+        </div>
+      )}
+      {plans.skipped.length > 0 && (
+        <ul className="limit-skipped">
+          {plans.skipped.map((plan) => (
+            <li key={`${plan.direction}-${plan.entry}`}>
+              <strong>
+                {plan.direction === "BUY"
+                  ? t("Buy Limit", "Buy Limit")
+                  : t("Sell Limit", "Sell Limit")}{" "}
+                {money(plan.entry)} — {t("skipped", "ချန်လှပ်")}
+              </strong>{" "}
+              {isBurmese ? (plan.skipReasonMy ?? "") : (plan.skipReason ?? "")}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="limit-spot-note">
+        {t(
+          `Zone check price: ${money(plans.spot)} (${plans.spotSource}). Expiry: ${expiryCandles} × ${timeframe} candles. Scenario, not a guarantee.`,
+          `Zone စစ်ဆေးသည့်ဈေး — ${money(plans.spot)} (${plans.spotSource})။ သက်တမ်း — ${timeframe} candle ${expiryCandles} ခု။ ခန့်မှန်းချက်သာဖြစ်ပြီး အာမခံချက် မဟုတ်ပါ။`,
+        )}
+      </p>
+    </section>
+  );
+}
+
+function NewsBiasBlock({ bias }: { bias: NewsBiasPanel }) {
+  const { t, isBurmese } = useLanguage();
+  return (
+    <section
+      className={`news-bias-card ${bias.bias}`}
+      aria-label={t(
+        "Gold news bias from actual versus forecast",
+        "Actual နှင့် forecast မှ ရွှေ news bias",
+      )}
+    >
+      <div className="news-bias-head">
+        <span className="scanner-section-label">
+          <Newspaper size={13} aria-hidden="true" />{" "}
+          {t("NEWS BIAS · ACTUAL VS FORECAST", "သတင်း BIAS · ACTUAL နှင့် FORECAST")}
+        </span>
+        <span className={`news-bias-badge ${bias.bias}`}>
+          {isBurmese ? bias.labelMy : bias.label}
+        </span>
+      </div>
+      <p className="news-bias-reason">{isBurmese ? bias.reasonMy : bias.reason}</p>
+      {bias.releases.length > 0 && (
+        <ul className="news-bias-releases">
+          {bias.releases.map((release) => (
+            <li key={`${release.timestamp}-${release.title}`}>
+              <span className="nb-title">{release.title}</span>
+              <span className="nb-effect">
+                {release.goldEffect === "bullish"
+                  ? t("Bullish", "Bullish")
+                  : release.goldEffect === "bearish"
+                    ? t("Bearish", "Bearish")
+                    : t("Neutral", "Neutral")}
+              </span>
+              <span className="nb-values numeric">
+                Actual {release.actual} · Forecast {release.forecast}
+                {release.previous ? ` · Previous ${release.previous}` : ""} ·{" "}
+                {dateTime(release.timestamp)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {bias.scenario && (
+        <p className="news-bias-scenario">{isBurmese ? bias.scenarioMy : bias.scenario}</p>
+      )}
+      {bias.nextEvent && (
+        <p className="news-bias-next">
+          {t(
+            `Next high-impact USD event: ${bias.nextEvent.title} · ${dateTime(bias.nextEvent.timestamp)}`,
+            `နောက်ထွက်မည့် high-impact USD သတင်း — ${bias.nextEvent.title} · ${dateTime(bias.nextEvent.timestamp)}`,
+          )}
+        </p>
+      )}
+      <p className="news-bias-rule">
+        {isBurmese ? bias.windowRuleMy : bias.windowRule}{" "}
+        {bias.available
+          ? `${t("Source", "ရင်းမြစ်")}: ${bias.source} · ${dateTime(bias.fetchedAt)}. `
+          : ""}
+        {isBurmese ? bias.disclaimerMy : bias.disclaimer}
+      </p>
+    </section>
+  );
 }
 
 function WaitPlansBlock({ waitPlans }: { waitPlans: WaitPlans }) {

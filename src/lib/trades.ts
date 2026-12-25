@@ -2,11 +2,33 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { JournalTradeRow } from "@/lib/supabase";
 import { getSupabaseClient } from "@/lib/supabase";
+import {
+  isLocalImageDataUrl,
+  isStorageImagePath,
+  isValidJournalImageValue,
+} from "@/lib/journal-images";
 
 const TRADES_KEY = "delta-vault.trades.v1";
 const RISK_LIMIT_KEY = "delta-vault.daily-risk-limit.v1";
 const CHANGE_EVENT = "delta-vault:journal-change";
 const JOURNAL_OWNER_KEY = "delta-vault.trades.migration-owner.v1";
+const PENDING_SAVES_KEY = "delta-vault.trades.pending-saves.v1";
+const PENDING_DELETES_KEY = "delta-vault.trades.pending-deletes.v1";
+
+export const INSTRUMENTS = ["XAUUSD", "EURUSD", "GBPUSD", "USDJPY"] as const;
+export const SESSIONS = ["Asia", "London", "New York"] as const;
+export type TradeSession = (typeof SESSIONS)[number];
+
+export const MISTAKE_TAGS = [
+  { id: "fomo", label: "FOMO" },
+  { id: "revenge", label: "Revenge" },
+  { id: "moved_sl", label: "Moved SL" },
+  { id: "early_exit", label: "Early exit" },
+  { id: "overlot", label: "Overlot" },
+  { id: "news", label: "News" },
+] as const;
+export type MistakeTag = (typeof MISTAKE_TAGS)[number]["id"];
+export const MISTAKE_TAG_IDS: MistakeTag[] = MISTAKE_TAGS.map((tag) => tag.id);
 
 export type TradeEntry = {
   id: string;
@@ -21,43 +43,125 @@ export type TradeEntry = {
   setupRating: string;
   reflection: string;
   tradedAt: string;
+  session: string;
+  setupType: string;
+  followedPlan: boolean | null;
+  mistakeTags: MistakeTag[];
+  rMultiple: number | null;
+  beforeImagePath: string | null;
+  afterImagePath: string | null;
 };
 
-function validTrade(value: unknown): value is TradeEntry {
-  if (!value || typeof value !== "object") return false;
-  const trade = value as Partial<TradeEntry>;
-  return (
-    typeof trade.id === "string" &&
-    trade.id.length > 0 &&
-    trade.id.length <= 100 &&
-    (trade.accountUserId === undefined || typeof trade.accountUserId === "string") &&
-    ["XAUUSD", "EURUSD", "GBPUSD", "USDJPY"].includes(String(trade.instrument)) &&
-    (trade.direction === "Buy" || trade.direction === "Sell") &&
-    ["Win", "Loss", "Break-even"].includes(String(trade.outcome)) &&
-    typeof trade.pnlUsd === "number" &&
-    Number.isFinite(trade.pnlUsd) &&
-    Math.abs(trade.pnlUsd) <= 1_000_000_000 &&
-    typeof trade.riskPercent === "number" &&
-    Number.isFinite(trade.riskPercent) &&
-    trade.riskPercent > 0 &&
-    trade.riskPercent <= 100 &&
-    (trade.riskReward === null ||
-      (typeof trade.riskReward === "number" &&
-        Number.isFinite(trade.riskReward) &&
-        trade.riskReward > 0)) &&
-    typeof trade.emotion === "string" &&
-    typeof trade.setupRating === "string" &&
-    typeof trade.reflection === "string" &&
-    trade.reflection.length <= 2000 &&
-    typeof trade.tradedAt === "string" &&
-    !Number.isNaN(Date.parse(trade.tradedAt))
-  );
+type PendingOp = { id: string; userId: string };
+
+function normalizeMistakeTags(value: unknown): MistakeTag[] {
+  if (!Array.isArray(value)) return [];
+  const tags = new Set<MistakeTag>();
+  for (const item of value) {
+    if (typeof item === "string" && (MISTAKE_TAG_IDS as string[]).includes(item)) {
+      tags.add(item as MistakeTag);
+    }
+  }
+  return [...tags];
+}
+
+function normalizeImageValue(value: unknown): string | null {
+  return isValidJournalImageValue(value) ? value : null;
+}
+
+function normalizeSession(value: unknown): string {
+  return typeof value === "string" && (SESSIONS as readonly string[]).includes(value) ? value : "";
+}
+
+function normalizeTrade(value: unknown): TradeEntry | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const {
+    id,
+    accountUserId,
+    instrument,
+    direction,
+    outcome,
+    pnlUsd,
+    riskPercent,
+    riskReward,
+    emotion,
+    setupRating,
+    reflection,
+    tradedAt,
+    session: rawSession,
+    setupType: rawSetupType,
+    followedPlan: rawFollowedPlan,
+    mistakeTags: rawMistakeTags,
+    rMultiple: rawRMultiple,
+    beforeImagePath: rawBeforeImagePath,
+    afterImagePath: rawAfterImagePath,
+  } = raw;
+
+  if (typeof id !== "string" || id.length === 0 || id.length > 100) return null;
+  if (accountUserId !== undefined && typeof accountUserId !== "string") return null;
+  if (!(INSTRUMENTS as readonly string[]).includes(String(instrument))) return null;
+  if (direction !== "Buy" && direction !== "Sell") return null;
+  if (outcome !== "Win" && outcome !== "Loss" && outcome !== "Break-even") return null;
+  if (typeof pnlUsd !== "number" || !Number.isFinite(pnlUsd) || Math.abs(pnlUsd) > 1_000_000_000) {
+    return null;
+  }
+  if (
+    typeof riskPercent !== "number" ||
+    !Number.isFinite(riskPercent) ||
+    riskPercent <= 0 ||
+    riskPercent > 100
+  ) {
+    return null;
+  }
+  if (
+    riskReward !== null &&
+    (typeof riskReward !== "number" || !Number.isFinite(riskReward) || riskReward <= 0)
+  ) {
+    return null;
+  }
+  if (typeof emotion !== "string" || typeof setupRating !== "string") return null;
+  if (typeof reflection !== "string" || reflection.length > 2000) return null;
+  if (typeof tradedAt !== "string" || Number.isNaN(Date.parse(tradedAt))) return null;
+
+  const rMultiple =
+    typeof rawRMultiple === "number" &&
+    Number.isFinite(rawRMultiple) &&
+    Math.abs(rawRMultiple) <= 100
+      ? rawRMultiple
+      : null;
+
+  return {
+    id,
+    ...(typeof accountUserId === "string" ? { accountUserId } : {}),
+    instrument: String(instrument),
+    direction,
+    outcome,
+    pnlUsd,
+    riskPercent,
+    riskReward: riskReward === null ? null : Number(riskReward),
+    emotion,
+    setupRating,
+    reflection,
+    tradedAt,
+    session: normalizeSession(rawSession),
+    setupType: typeof rawSetupType === "string" ? rawSetupType.trim().slice(0, 60) : "",
+    followedPlan: typeof rawFollowedPlan === "boolean" ? rawFollowedPlan : null,
+    mistakeTags: normalizeMistakeTags(rawMistakeTags),
+    rMultiple,
+    beforeImagePath: normalizeImageValue(rawBeforeImagePath),
+    afterImagePath: normalizeImageValue(rawAfterImagePath),
+  };
 }
 
 export function readTrades(): TradeEntry[] {
   try {
     const parsed: unknown = JSON.parse(window.localStorage.getItem(TRADES_KEY) ?? "[]");
-    return Array.isArray(parsed) ? parsed.filter(validTrade).slice(0, 5000) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map(normalizeTrade)
+      .filter((trade): trade is TradeEntry => trade !== null)
+      .slice(0, 5000);
   } catch {
     return [];
   }
@@ -67,22 +171,92 @@ function announceChange() {
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 
-export function saveTrade(trade: TradeEntry, userId?: string) {
-  const trades = readTrades();
-  const ownedTrade = userId ? { ...trade, accountUserId: userId } : trade;
+function writeTrades(trades: TradeEntry[]): boolean {
   try {
-    window.localStorage.setItem(TRADES_KEY, JSON.stringify([ownedTrade, ...trades].slice(0, 5000)));
-    announceChange();
+    window.localStorage.setItem(TRADES_KEY, JSON.stringify(trades.slice(0, 5000)));
     return true;
   } catch {
     return false;
   }
 }
 
+export function saveTradeLocal(trade: TradeEntry, userId?: string, notify = true): boolean {
+  const ownedTrade: TradeEntry = userId ? { ...trade, accountUserId: userId } : trade;
+  const trades = readTrades();
+  const next = [ownedTrade, ...trades.filter((item) => item.id !== ownedTrade.id)];
+  const saved = writeTrades(next);
+  if (saved && notify) announceChange();
+  return saved;
+}
+
+export function saveTrade(trade: TradeEntry, userId?: string) {
+  return saveTradeLocal(trade, userId, true);
+}
+
+export function deleteTradeLocal(tradeId: string, notify = true): void {
+  const remaining = readTrades().filter((trade) => trade.id !== tradeId);
+  if (writeTrades(remaining) && notify) announceChange();
+}
+
+function readPending(key: string): PendingOp[] {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is PendingOp =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof (item as PendingOp).id === "string" &&
+        typeof (item as PendingOp).userId === "string",
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writePending(key: string, ops: PendingOp[]): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(ops));
+  } catch {
+    // Retry metadata is best-effort; the local trade still remains on this device.
+  }
+}
+
+function addPending(key: string, id: string, userId: string): void {
+  const ops = readPending(key);
+  if (ops.some((op) => op.id === id && op.userId === userId)) return;
+  writePending(key, [...ops, { id, userId }].slice(-1000));
+}
+
+function removePending(key: string, id: string, userId: string): void {
+  writePending(
+    key,
+    readPending(key).filter((op) => !(op.id === id && op.userId === userId)),
+  );
+}
+
+export function markPendingSave(id: string, userId: string): void {
+  addPending(PENDING_SAVES_KEY, id, userId);
+}
+
+export function clearPendingSave(id: string, userId: string): void {
+  removePending(PENDING_SAVES_KEY, id, userId);
+}
+
+export function markPendingDelete(id: string, userId: string): void {
+  addPending(PENDING_DELETES_KEY, id, userId);
+}
+
+export function clearPendingDelete(id: string, userId: string): void {
+  removePending(PENDING_DELETES_KEY, id, userId);
+}
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const JOURNAL_PAGE_SIZE = 1000;
+const JOURNAL_COLUMNS =
+  "id,user_id,instrument,direction,outcome,pnl_usd,risk_percent,risk_reward,emotion,setup_rating,reflection,traded_at,created_at,session,setup_type,followed_plan,mistake_tags,r_multiple,before_image_path,after_image_path";
 
-function toJournalRow(trade: TradeEntry, userId: string): JournalTradeRow {
+function toJournalRow(trade: TradeEntry, userId: string): Omit<JournalTradeRow, "created_at"> {
   return {
     id: trade.id,
     user_id: userId,
@@ -96,7 +270,14 @@ function toJournalRow(trade: TradeEntry, userId: string): JournalTradeRow {
     setup_rating: trade.setupRating,
     reflection: trade.reflection,
     traded_at: new Date(trade.tradedAt).toISOString(),
-    created_at: new Date(trade.tradedAt).toISOString(),
+    session: normalizeSession(trade.session),
+    setup_type: trade.setupType.trim().slice(0, 60),
+    followed_plan: typeof trade.followedPlan === "boolean" ? trade.followedPlan : null,
+    mistake_tags: normalizeMistakeTags(trade.mistakeTags),
+    r_multiple: trade.rMultiple,
+    // Device-only guest data URLs never leave the browser; account charts live in the private bucket.
+    before_image_path: isStorageImagePath(trade.beforeImagePath) ? trade.beforeImagePath : null,
+    after_image_path: isStorageImagePath(trade.afterImagePath) ? trade.afterImagePath : null,
   };
 }
 
@@ -113,6 +294,16 @@ function fromJournalRow(row: JournalTradeRow): TradeEntry {
     setupRating: row.setup_rating,
     reflection: row.reflection,
     tradedAt: row.traded_at,
+    session: normalizeSession(row.session),
+    setupType: typeof row.setup_type === "string" ? row.setup_type : "",
+    followedPlan: typeof row.followed_plan === "boolean" ? row.followed_plan : null,
+    mistakeTags: normalizeMistakeTags(row.mistake_tags),
+    rMultiple:
+      typeof row.r_multiple === "number" && Number.isFinite(row.r_multiple)
+        ? Number(row.r_multiple)
+        : null,
+    beforeImagePath: normalizeImageValue(row.before_image_path),
+    afterImagePath: normalizeImageValue(row.after_image_path),
   };
 }
 
@@ -133,18 +324,42 @@ function localTradesForUser(userId: string | null): TradeEntry[] {
   );
 }
 
+function sortByTradedAtDesc(trades: TradeEntry[]): TradeEntry[] {
+  return [...trades].sort((a, b) => Date.parse(b.tradedAt) - Date.parse(a.tradedAt));
+}
+
 async function syncAndLoadTrades(userId: string): Promise<TradeEntry[]> {
   const client = getSupabaseClient();
   if (!client) return localTradesForUser(userId);
+
+  const deletedOps = readPending(PENDING_DELETES_KEY).filter((op) => op.userId === userId);
+  const deletedIds = new Set(deletedOps.map((op) => op.id));
+  const deletableIds = [...deletedIds].filter((id) => UUID_PATTERN.test(id));
+  if (deletableIds.length) {
+    const { error } = await client
+      .from("journal_trades")
+      .delete()
+      .eq("user_id", userId)
+      .in("id", deletableIds);
+    if (!error) {
+      writePending(
+        PENDING_DELETES_KEY,
+        readPending(PENDING_DELETES_KEY).filter(
+          (op) => !(op.userId === userId && deletedIds.has(op.id)),
+        ),
+      );
+    }
+  }
 
   const localTrades = readTrades();
   const migrationOwner = readJournalMigrationOwner();
   const importableTrades = localTrades.filter(
     (trade) =>
-      trade.accountUserId === userId ||
-      (trade.accountUserId === undefined &&
-        migrationOwner !== undefined &&
-        (migrationOwner === null || migrationOwner === userId)),
+      !deletedIds.has(trade.id) &&
+      (trade.accountUserId === userId ||
+        (trade.accountUserId === undefined &&
+          migrationOwner !== undefined &&
+          (migrationOwner === null || migrationOwner === userId))),
   );
   const remoteIds = new Set<string>();
   for (let offset = 0; ; offset += JOURNAL_PAGE_SIZE) {
@@ -175,13 +390,29 @@ async function syncAndLoadTrades(userId: string): Promise<TradeEntry[]> {
     }
   }
 
+  const pendingSaves = readPending(PENDING_SAVES_KEY).filter((op) => op.userId === userId);
+  for (const op of pendingSaves) {
+    if (deletedIds.has(op.id)) {
+      clearPendingSave(op.id, userId);
+      continue;
+    }
+    const localTrade = localTrades.find((trade) => trade.id === op.id);
+    if (!localTrade) {
+      clearPendingSave(op.id, userId);
+      continue;
+    }
+    if (!UUID_PATTERN.test(localTrade.id)) continue;
+    const { error } = await client
+      .from("journal_trades")
+      .upsert(toJournalRow(localTrade, userId), { onConflict: "id" });
+    if (!error) clearPendingSave(op.id, userId);
+  }
+
   const rows: JournalTradeRow[] = [];
   for (let offset = 0; ; offset += JOURNAL_PAGE_SIZE) {
     const { data, error } = await client
       .from("journal_trades")
-      .select(
-        "id,user_id,instrument,direction,outcome,pnl_usd,risk_percent,risk_reward,emotion,setup_rating,reflection,traded_at,created_at",
-      )
+      .select(JOURNAL_COLUMNS)
       .eq("user_id", userId)
       .order("traded_at", { ascending: false })
       .range(offset, offset + JOURNAL_PAGE_SIZE - 1);
@@ -189,16 +420,58 @@ async function syncAndLoadTrades(userId: string): Promise<TradeEntry[]> {
     rows.push(...((data ?? []) as JournalTradeRow[]));
     if (!data || data.length < JOURNAL_PAGE_SIZE) break;
   }
-  return rows.map(fromJournalRow);
+
+  const remainingPending = new Set(
+    readPending(PENDING_SAVES_KEY)
+      .filter((op) => op.userId === userId)
+      .map((op) => op.id),
+  );
+  const localById = new Map(
+    readTrades()
+      .filter((trade) => trade.accountUserId === userId)
+      .map((trade) => [trade.id, trade]),
+  );
+  const merged = rows
+    .filter((row) => !deletedIds.has(row.id))
+    .map((row) => {
+      const trade = fromJournalRow(row);
+      if (!remainingPending.has(trade.id)) return trade;
+      return localById.get(trade.id) ?? trade;
+    });
+  for (const id of remainingPending) {
+    if (deletedIds.has(id) || merged.some((trade) => trade.id === id)) continue;
+    const pendingTrade = localById.get(id);
+    if (pendingTrade) merged.push(pendingTrade);
+  }
+  return sortByTradedAtDesc(merged);
 }
 
 export async function saveTradeToAccount(trade: TradeEntry, userId: string): Promise<boolean> {
   const client = getSupabaseClient();
   if (!client || !UUID_PATTERN.test(trade.id)) return false;
-  const { error } = await client
-    .from("journal_trades")
-    .upsert(toJournalRow(trade, userId), { onConflict: "id" });
-  return !error;
+  try {
+    const { error } = await client
+      .from("journal_trades")
+      .upsert(toJournalRow(trade, userId), { onConflict: "id" });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteTradeFromAccount(tradeId: string, userId: string): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (!client || !UUID_PATTERN.test(tradeId)) return false;
+  try {
+    const { error } = await client
+      .from("journal_trades")
+      .delete()
+      .eq("id", tradeId)
+      .eq("user_id", userId);
+    return !error;
+  } catch {
+    return false;
+  }
 }
 
 export function useTrades(): TradeEntry[] {
@@ -286,3 +559,12 @@ export function parseRiskReward(value: string): number | null {
   const number = Number(match[1]);
   return Number.isFinite(number) && number > 0 ? number : null;
 }
+
+export function suggestSession(date: Date): TradeSession {
+  const hour = date.getUTCHours();
+  if (hour >= 7 && hour < 12) return "London";
+  if (hour >= 12 && hour < 21) return "New York";
+  return "Asia";
+}
+
+export { isLocalImageDataUrl, isStorageImagePath };

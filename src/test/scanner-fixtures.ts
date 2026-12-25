@@ -2,7 +2,9 @@ import {
   analyzeCzt,
   buildScannerInsights,
   candlesToSpot,
+  type CalendarSnapshot,
   type MarketCandle,
+  type PreviousDayLevels,
   type ScannerScanResponse,
 } from "@/lib/scanner-analysis";
 
@@ -62,6 +64,10 @@ export function buildScanResponse(
     basis?: number;
     sessionOpen?: boolean;
     delayed?: boolean;
+    previousDay?: PreviousDayLevels | null;
+    calendar?: CalendarSnapshot | null;
+    liveSpot?: number;
+    liveSpotSource?: string;
   } = {},
 ): ScannerScanResponse {
   const candles = options.candles ?? sweepCandles();
@@ -78,7 +84,29 @@ export function buildScanResponse(
     basisOffset: basis,
     ...(options.delayed ? { delayed: true } : {}),
   });
-  const insights = buildScannerInsights({ candles: spotCandles, analysis, timeframe: "15M" });
+  const spotClose = spotCandles.at(-1)!.close;
+  const previousDay =
+    options.previousDay === undefined
+      ? { high: spotClose + 4, low: spotClose - 4, date: fixtureNow.toISOString() }
+      : options.previousDay;
+  const calendar =
+    options.calendar === undefined
+      ? {
+          available: true,
+          fetchedAt: fixtureNow.toISOString(),
+          source: "Fixture USD calendar",
+          releases: [],
+        }
+      : options.calendar;
+  const insights = buildScannerInsights({
+    candles: spotCandles,
+    analysis,
+    timeframe: "15M",
+    previousDay,
+    calendar,
+    ...(options.liveSpot === undefined ? {} : { liveSpot: options.liveSpot }),
+    ...(options.liveSpotSource ? { liveSpotSource: options.liveSpotSource } : {}),
+  });
   const futuresClose = candles.at(-1)!.close;
   return {
     ...analysis,

@@ -25,6 +25,7 @@ const { mockGetSupabaseClient, mockClient } = vi.hoisted(() => {
 
 vi.mock("@/lib/supabase", () => ({
   getSupabaseClient: mockGetSupabaseClient,
+  createEmailSignupClient: vi.fn(() => null),
 }));
 
 import { ScannerConsole } from "@/components/scanner-console";
@@ -150,6 +151,7 @@ describe("Scanner console · 3M screenshot scan", () => {
       mode: "screenshot",
       timeframe: "3M",
       cvdBias: "neutral",
+      language: "en",
     });
     expect((body.get("image") as File).name).toBe("xauusd-3m.png");
 

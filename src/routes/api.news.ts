@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { requireActiveSubscriber } from "@/lib/subscription-admin.server";
+import { getUsdHighImpactCalendar } from "@/lib/economic-calendar.server";
+import type { UsdCalendarPayload } from "@/lib/economic-calendar";
 
 type FeedItem = {
   id: string;
@@ -13,7 +15,11 @@ type FeedItem = {
   timestamp: string;
 };
 
-type NewsPayload = { items: FeedItem[]; fetchedAt: string };
+type NewsPayload = {
+  items: FeedItem[];
+  fetchedAt: string;
+  usdCalendar?: UsdCalendarPayload;
+};
 
 let cachedNews: { expiresAt: number; data: NewsPayload } | undefined;
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -127,30 +133,33 @@ function parseCalendar(raw: unknown, now: Date): FeedItem[] {
 
 async function fetchNews(requestSignal?: AbortSignal): Promise<NewsPayload> {
   const now = new Date();
-  const sourceResponses = await Promise.allSettled(
-    feedSources.map(async ({ name, url }) => {
-      const response = await fetch(url, {
-        headers: {
-          Accept: "application/rss+xml, application/xml, text/xml",
-          "User-Agent": "DeltaVault/1.0",
-        },
-        signal: requestSignal
-          ? AbortSignal.any([requestSignal, AbortSignal.timeout(9000)])
-          : AbortSignal.timeout(9000),
-      });
-      if (!response.ok) throw new Error(`${name} RSS returned ${response.status}`);
-      return parseRss(await response.text(), name);
+  const [sourceResponses, calendarResponse, usdCalendar] = await Promise.all([
+    Promise.allSettled(
+      feedSources.map(async ({ name, url }) => {
+        const response = await fetch(url, {
+          headers: {
+            Accept: "application/rss+xml, application/xml, text/xml",
+            "User-Agent": "DeltaVault/1.0",
+          },
+          signal: requestSignal
+            ? AbortSignal.any([requestSignal, AbortSignal.timeout(9000)])
+            : AbortSignal.timeout(9000),
+        });
+        if (!response.ok) throw new Error(`${name} RSS returned ${response.status}`);
+        return parseRss(await response.text(), name);
+      }),
+    ),
+    fetch("https://nfs.faireconomy.media/ff_calendar_thisweek.json", {
+      headers: { Accept: "application/json" },
+      signal: requestSignal
+        ? AbortSignal.any([requestSignal, AbortSignal.timeout(9000)])
+        : AbortSignal.timeout(9000),
+    }).catch((error: unknown) => {
+      if (requestSignal?.aborted) throw error;
+      return undefined;
     }),
-  );
-  const calendarResponse = await fetch("https://nfs.faireconomy.media/ff_calendar_thisweek.json", {
-    headers: { Accept: "application/json" },
-    signal: requestSignal
-      ? AbortSignal.any([requestSignal, AbortSignal.timeout(9000)])
-      : AbortSignal.timeout(9000),
-  }).catch((error: unknown) => {
-    if (requestSignal?.aborted) throw error;
-    return undefined;
-  });
+    getUsdHighImpactCalendar(requestSignal),
+  ]);
   const headlines = sourceResponses.flatMap((result) =>
     result.status === "fulfilled" ? result.value : [],
   );
@@ -165,7 +174,7 @@ async function fetchNews(requestSignal?: AbortSignal): Promise<NewsPayload> {
   const items = [...headlines, ...calendarItems]
     .sort((left, right) => Date.parse(right.timestamp) - Date.parse(left.timestamp))
     .slice(0, 40);
-  return { items, fetchedAt: now.toISOString() };
+  return { items, fetchedAt: now.toISOString(), usdCalendar };
 }
 
 export async function getNewsPayload(

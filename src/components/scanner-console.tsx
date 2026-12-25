@@ -33,10 +33,22 @@ import { evaluateScreenshotCzt, type ScreenshotEstimateMeta } from "@/lib/screen
 import { ScannerScanOverlay } from "@/components/scanner-scan-overlay";
 import { ScannerResultCard } from "@/components/scanner-result";
 import { useLanguage } from "@/lib/i18n";
+import { MIN_PASSWORD_LENGTH } from "@/lib/email-auth";
+import { useEmailAuthForm } from "@/hooks/use-email-auth-form";
+import { PasswordField } from "@/components/password-field";
 
 const supabase = getSupabaseClient();
 
-type ScanResponse = ScannerScanResponse & { screenshot?: ScreenshotEstimateMeta };
+type ScreenshotQuota = {
+  limit: number;
+  used: number;
+  remaining: number;
+  resetAt?: string;
+};
+type ScanResponse = ScannerScanResponse & {
+  screenshot?: ScreenshotEstimateMeta;
+  screenshotQuota?: ScreenshotQuota;
+};
 type ScannerMode = "automated" | "screenshot";
 type SignalOutcome = ScannerSignalRow["outcome"];
 type SubscriptionStatus = {
@@ -44,6 +56,7 @@ type SubscriptionStatus = {
   status: string;
   plan: string | null;
   expiresAt: string | null;
+  screenshotQuota?: ScreenshotQuota;
 };
 type ScanAttempt = {
   attemptId: string;
@@ -69,7 +82,7 @@ const dateTime = (value: string) =>
 
 export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimeframe }) {
   const queryClient = useQueryClient();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const scanAvailable = isScannerScanTimeframe(timeframe);
   const automatedDisabledCopy = t(
     "Automated scan is disabled on 1M, 3M and 5M. Use Screenshot scan, or choose 15M or higher to scan with DELAYED data.",
@@ -77,12 +90,7 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   );
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [authMessage, setAuthMessage] = useState("");
-  const [authError, setAuthError] = useState("");
+  const authForm = useEmailAuthForm(supabase);
   const [mode, setMode] = useState<ScannerMode>(
     isScannerScanTimeframe(timeframe) ? "automated" : "screenshot",
   );
@@ -107,9 +115,6 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   useEffect(() => {
     if (!supabase) {
       setAuthReady(true);
-      setAuthError(
-        "Supabase client settings are unavailable. Check the project environment variables.",
-      );
       return;
     }
     let active = true;
@@ -119,12 +124,15 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
       setAuthReady(true);
     });
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      setAuthReady(true);
-      setAuthError("");
-      setAuthMessage("");
-      void queryClient.invalidateQueries({ queryKey: ["scanner-signals"] });
-      void queryClient.invalidateQueries({ queryKey: ["scanner-subscription-status"] });
+      // supabase-js awaits every auth listener while session state is changing, so
+      // this callback stays synchronous and hands all work to a separate task.
+      window.setTimeout(() => {
+        if (!active) return;
+        setSession(nextSession);
+        setAuthReady(true);
+        void queryClient.invalidateQueries({ queryKey: ["scanner-signals"] });
+        void queryClient.invalidateQueries({ queryKey: ["scanner-subscription-status"] });
+      }, 0);
     });
     return () => {
       active = false;
@@ -190,11 +198,15 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
       });
       const payload = (await response.json().catch(() => ({}))) as {
         subscription?: SubscriptionStatus;
+        screenshotQuota?: ScreenshotQuota;
         error?: string;
       };
       if (!response.ok || !payload.subscription)
         throw new Error(payload.error ?? "Subscription status is unavailable.");
-      return payload.subscription;
+      return {
+        ...payload.subscription,
+        ...(payload.screenshotQuota ? { screenshotQuota: payload.screenshotQuota } : {}),
+      };
     },
   });
 
@@ -223,6 +235,7 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
           mode: scanMode,
           ...(timeframe ? { timeframe } : {}),
           ...(scanMode === "screenshot" && selectedCvdBias ? { cvdBias: selectedCvdBias } : {}),
+          language,
         }),
       );
       if (screenshot) form.set("image", screenshot, screenshot.name);
@@ -242,13 +255,19 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
         });
         const payload = (await response.json().catch(() => ({}))) as ScanResponse & {
           error?: string;
+          errorMy?: string;
           reason?: string;
           attemptId?: string;
         };
         if (!response.ok) {
           const reason = payload.reason ?? "Scan request failed.";
+          const localized = language === "my" ? (payload.errorMy ?? payload.error) : payload.error;
           const error = new Error(
-            payload.error ? `${reason} — ${payload.error}` : reason,
+            language === "my"
+              ? (localized ?? reason)
+              : localized
+                ? `${reason} — ${localized}`
+                : reason,
           ) as Error & { attemptId?: string };
           error.attemptId = payload.attemptId ?? attemptId;
           throw error;
@@ -296,6 +315,9 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
         state: result.verdict === "WAIT" ? "blocked" : "completed",
         message: result.reason,
       });
+      if (variables.scanMode === "screenshot") {
+        void queryClient.invalidateQueries({ queryKey: ["scanner-subscription-status"] });
+      }
     },
     onError: (error: Error & { attemptId?: string }, variables) => {
       setLastAttempt({
@@ -403,93 +425,6 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
     triggerScan,
     timeframe,
   ]);
-
-  async function submitAuth(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setAuthError("");
-    setAuthMessage("");
-    if (!supabase) {
-      setAuthError(
-        t(
-          "Supabase client settings are unavailable. Check the project environment variables.",
-          "Supabase ဆက်တင်များ မရနိုင်ပါ။ Project environment variables ကို စစ်ဆေးပါ။",
-        ),
-      );
-      return;
-    }
-    if (authMode === "signup" && password.length < 8) {
-      setAuthError(
-        t("Password must be at least 8 characters long.", "စကားဝှက်သည် အနည်းဆုံး 8 လုံး ရှိရမည်။"),
-      );
-      return;
-    }
-    if (authMode === "signup" && password !== confirmPassword) {
-      setAuthError(
-        t(
-          "Passwords do not match. Please enter the same password in both fields.",
-          "စကားဝှက်များ မတူပါ။ နှစ်ခုလုံးတွင် တူညီသော စကားဝှက်ကို ထည့်ပါ။",
-        ),
-      );
-      return;
-    }
-    try {
-      const { data, error } =
-        authMode === "signin"
-          ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
-          : await supabase.auth.signUp({ email: email.trim(), password });
-      if (error) {
-        const messages: Record<string, string> = {
-          invalid_credentials: t(
-            "Email or password is incorrect.",
-            "အီးမေးလ် သို့မဟုတ် စကားဝှက် မှားနေသည်။",
-          ),
-          user_not_found: t(
-            "Email or password is incorrect.",
-            "အီးမေးလ် သို့မဟုတ် စကားဝှက် မှားနေသည်။",
-          ),
-          email_not_confirmed: t(
-            "This email is not confirmed. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
-            "ဤအီးမေးလ်ကို အတည်ပြုမထားပါ။ Admin ကို Confirm email ပိတ်ရန် သို့မဟုတ် Supabase dashboard တွင် အတည်ပြုရန် ပြောပါ။",
-          ),
-          weak_password: t(
-            "Choose a stronger password with at least 8 characters.",
-            "အနည်းဆုံး 8 လုံးပါသော ပိုမိုခိုင်မာသည့် စကားဝှက်ကို ရွေးပါ။",
-          ),
-          email_address_invalid: t(
-            "Enter a valid email address.",
-            "မှန်ကန်သော အီးမေးလ်လိပ်စာ ထည့်ပါ။",
-          ),
-          over_request_rate_limit: t(
-            "Too many attempts. Wait a moment before trying again.",
-            "ကြိုးစားမှု များလွန်းသည်။ ခဏစောင့်ပြီး ထပ်စမ်းပါ။",
-          ),
-        };
-        setAuthError(
-          messages[error.code ?? ""] ??
-            t(
-              "Authentication could not be completed. Check your details and try again.",
-              "အတည်ပြုခြင်း မပြီးမြောက်နိုင်ပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ထပ်စမ်းပါ။",
-            ),
-        );
-        return;
-      }
-      if (authMode === "signup" && !data.session) {
-        setAuthMessage(
-          t(
-            "Account created, but Supabase email confirmation prevented sign-in. Ask the admin to disable Confirm email in Supabase Auth settings or confirm the address in the Supabase dashboard.",
-            "အကောင့်ဖန်တီးပြီးပါပြီ၊ သို့သော် Supabase email confirmation ကြောင့် sign in မဝင်နိုင်ပါ။ Admin ကို Confirm email ပိတ်ရန် သို့မဟုတ် Supabase dashboard တွင် အတည်ပြုရန် ပြောပါ။",
-          ),
-        );
-      }
-    } catch {
-      setAuthError(
-        t(
-          "Authentication could not be completed. Check your details and try again.",
-          "အတည်ပြုခြင်း မပြီးမြောက်နိုင်ပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ထပ်စမ်းပါ။",
-        ),
-      );
-    }
-  }
 
   function chooseFile(selected?: File) {
     if (!selected) return;
@@ -644,9 +579,11 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
     else await queryClient.invalidateQueries({ queryKey: ["scanner-signals", session.user.id] });
   }
 
-  async function signOut() {
+  function signOut() {
     if (!supabase) return;
-    await supabase.auth.signOut();
+    // Local scope clears this device immediately; the server revoke finishes in
+    // the background and must not hold the signed-in view open on a slow network.
+    void supabase.auth.signOut({ scope: "local" }).catch(() => {});
     setSession(null);
     setAutoEnabled(false);
   }
@@ -663,82 +600,122 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
   if (!session) {
     return (
       <section className="glass scanner-auth-card">
-        <div className="scanner-auth-mark">
-          <LockKeyhole size={19} />
-        </div>
-        <div className="eyebrow">{t("PRIVATE SIGNAL HISTORY", "ကိုယ်ပိုင် signal မှတ်တမ်း")}</div>
-        <h2>{t("Sign in to your scanner", "သင့် scanner သို့ ဝင်ရန် sign in လုပ်ပါ")}</h2>
-        <p>
-          {t(
-            "Use your DELTA VAULT account to run scans and keep your notes and outcomes private.",
-            "Scan လုပ်ရန်နှင့် သင့်မှတ်စုများကို ကိုယ်ပိုင်ထားရန် DELTA VAULT အကောင့်ကို သုံးပါ။",
-          )}
-        </p>
-        <form className="scanner-auth-form" onSubmit={submitAuth}>
-          <label htmlFor="scanner-email">{t("Email", "အီးမေးလ်")}</label>
-          <input
-            id="scanner-email"
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-          <label htmlFor="scanner-password">{t("Password", "စကားဝှက်")}</label>
-          <input
-            id="scanner-password"
-            type="password"
-            autoComplete={authMode === "signin" ? "current-password" : "new-password"}
-            minLength={8}
-            required
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-          {authMode === "signup" && (
-            <>
-              <label htmlFor="scanner-confirm-password">
-                {t("Confirm password", "စကားဝှက် ထပ်မံထည့်ပါ")}
-              </label>
-              <input
-                id="scanner-confirm-password"
-                type="password"
-                autoComplete="new-password"
-                minLength={8}
-                required
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-              />
-            </>
-          )}
-          {authError && (
-            <p className="scanner-inline-error" role="alert">
-              {authError}
-            </p>
-          )}
-          {authMessage && (
-            <p className="scanner-inline-success" role="status">
-              {authMessage}
-            </p>
-          )}
-          <button className="primary-button scanner-submit" type="submit">
-            {authMode === "signin"
-              ? t("Sign in", "Sign in")
-              : t("Create account", "အကောင့်ဖန်တီးရန်")}
-          </button>
-        </form>
-        <button
-          className="scanner-text-button"
-          type="button"
-          onClick={() => {
-            setAuthMode(authMode === "signin" ? "signup" : "signin");
-            setAuthError("");
-            setAuthMessage("");
-          }}
+        <div
+          className={`scanner-auth-mark ${authForm.createdEmail ? "scanner-auth-mark-created" : ""}`}
         >
-          {authMode === "signin"
-            ? t("New to DELTA VAULT? Create an account", "DELTA VAULT အသစ်လား? အကောင့်ဖန်တီးပါ")
-            : t("Already registered? Sign in", "အကောင့်ရှိပြီးလား? Sign in လုပ်ပါ")}
-        </button>
+          {authForm.createdEmail ? <Check size={19} /> : <LockKeyhole size={19} />}
+        </div>
+        {authForm.createdEmail ? (
+          <div role="status">
+            <div className="eyebrow">{t("ACCOUNT CREATED", "အကောင့် ဖန်တီးပြီးပါပြီ")}</div>
+            <h2>{t("Account created", "အကောင့် ဖန်တီးပြီးပါပြီ")}</h2>
+            <p>
+              {t(
+                "Your account is ready. Sign in with your email and password to continue.",
+                "သင့်အကောင့် အသင့်ဖြစ်ပါပြီ။ ဆက်လုပ်ရန် သင့်အီးမေးလ်နှင့် စကားဝှက်ဖြင့် Sign in ဝင်ပါ။",
+              )}
+            </p>
+            <p className="scanner-created-email">{authForm.createdEmail}</p>
+          </div>
+        ) : (
+          <>
+            <div className="eyebrow">
+              {t("PRIVATE SIGNAL HISTORY", "ကိုယ်ပိုင် signal မှတ်တမ်း")}
+            </div>
+            <h2>{t("Sign in to your scanner", "သင့် scanner သို့ ဝင်ရန် sign in လုပ်ပါ")}</h2>
+            <p>
+              {t(
+                "Use your DELTA VAULT account to run scans and keep your notes and outcomes private.",
+                "Scan လုပ်ရန်နှင့် သင့်မှတ်စုများကို ကိုယ်ပိုင်ထားရန် DELTA VAULT အကောင့်ကို သုံးပါ။",
+              )}
+            </p>
+            <form className="scanner-auth-form" onSubmit={authForm.submit}>
+              <label htmlFor="scanner-email">{t("Email", "အီးမေးလ်")}</label>
+              <input
+                id="scanner-email"
+                type="email"
+                autoComplete="email"
+                required
+                value={authForm.email}
+                onChange={(event) => authForm.setEmail(event.target.value)}
+              />
+              <label htmlFor="scanner-password">{t("Password", "စကားဝှက်")}</label>
+              <PasswordField
+                id="scanner-password"
+                autoComplete={authForm.mode === "signin" ? "current-password" : "new-password"}
+                minLength={authForm.mode === "signup" ? MIN_PASSWORD_LENGTH : undefined}
+                required
+                autoFocus={authForm.focusPassword}
+                value={authForm.password}
+                onChange={(event) => authForm.setPassword(event.target.value)}
+              />
+              {authForm.mode === "signup" && (
+                <>
+                  <label htmlFor="scanner-confirm-password">
+                    {t("Confirm password", "စကားဝှက် ထပ်မံထည့်ပါ")}
+                  </label>
+                  <PasswordField
+                    id="scanner-confirm-password"
+                    autoComplete="new-password"
+                    minLength={MIN_PASSWORD_LENGTH}
+                    required
+                    value={authForm.confirmPassword}
+                    onChange={(event) => authForm.setConfirmPassword(event.target.value)}
+                  />
+                </>
+              )}
+              {authForm.error && (
+                <p className="scanner-inline-error" role="alert">
+                  {authForm.error}
+                </p>
+              )}
+              {authForm.busy && authForm.slowNetwork && (
+                <p className="scanner-inline-hint" role="status">
+                  {t(
+                    "Slow connection — still working on it. This stops automatically after 15 seconds.",
+                    "အင်တာနက် နှေးနေသည် — ဆက်လုပ်နေဆဲဖြစ်သည်။ ၁၅ စက္ကန့်ပြည့်ပါက အလိုအလျောက် ရပ်တန့်မည်။",
+                  )}
+                </p>
+              )}
+              <button
+                className="primary-button scanner-submit"
+                type="submit"
+                disabled={authForm.busy}
+                aria-busy={authForm.busy}
+              >
+                {authForm.busy
+                  ? authForm.slowNetwork
+                    ? t("Slow connection — still trying…", "အင်တာနက် နှေးနေသည် — ဆက်လုပ်နေဆဲ…")
+                    : authForm.mode === "signup"
+                      ? t("Creating account…", "အကောင့် ဖန်တီးနေသည်…")
+                      : t("Signing in…", "Sign in ဝင်နေသည်…")
+                  : authForm.mode === "signin"
+                    ? t("Sign in", "Sign in")
+                    : t("Create account", "အကောင့်ဖန်တီးရန်")}
+              </button>
+            </form>
+            <button
+              className="scanner-text-button"
+              type="button"
+              disabled={authForm.busy}
+              onClick={authForm.toggleMode}
+            >
+              {authForm.mode === "signin"
+                ? t("New to DELTA VAULT? Create an account", "DELTA VAULT အသစ်လား? အကောင့်ဖန်တီးပါ")
+                : t("Already registered? Sign in", "အကောင့်ရှိပြီးလား? Sign in လုပ်ပါ")}
+            </button>
+          </>
+        )}
+        {authForm.createdEmail && (
+          <button
+            className="primary-button scanner-submit scanner-created-continue"
+            type="button"
+            onClick={authForm.continueToSignIn}
+            autoFocus
+          >
+            {t("Continue to sign in", "Sign in ဆက်လုပ်ရန်")}
+          </button>
+        )}
         <div className="scanner-auth-foot">
           <ShieldCheck size={14} />{" "}
           {t(
@@ -878,8 +855,8 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                     </span>
                     <p>
                       {t(
-                        `AI vision reads the symbol, timeframe, visible candles and price levels from one fresh TradingView screenshot. It must read XAUUSD on ${timeframe} to match this page; otherwise the result is WAIT.`,
-                        `AI vision သည် TradingView screenshot အသစ်တစ်ခုမှ symbol, timeframe, candle များနှင့် ဈေးအဆင့်များကို ဖတ်သည်။ ဤစာမျက်နှာနှင့် ကိုက်ရန် XAUUSD နှင့် ${timeframe} ဖြစ်ရမည်၊ မဟုတ်ပါက WAIT ဖြစ်သည်။`,
+                        `Google Gemini AI vision reads the symbol, timeframe, swing highs/lows, visible candles and price from one fresh TradingView screenshot, then shows trend, key levels, liquidity, what to wait for and a BUY/SELL/WAIT plan with Entry, SL, BE, TP and R:R (minimum 1:3). It must read XAUUSD on ${timeframe} to match this page; otherwise the result is WAIT.`,
+                        `Google Gemini AI vision သည် TradingView screenshot အသစ်တစ်ခုမှ symbol, timeframe, swing highs/lows, candle များနှင့် ဈေးကို ဖတ်ပြီး လမ်းကြောင်း၊ အဓိက level များ၊ liquidity၊ စောင့်ရမည့်အချက်နှင့် Entry, SL, BE, TP, R:R (အနည်းဆုံး 1:3) ပါသော BUY/SELL/WAIT အစီအစဉ်ကို ပြသည်။ ဤစာမျက်နှာနှင့် ကိုက်ရန် XAUUSD နှင့် ${timeframe} ဖြစ်ရမည်၊ မဟုတ်ပါက WAIT ဖြစ်သည်။`,
                       )}
                     </p>
                   </div>
@@ -948,8 +925,8 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                 </div>
                 <p className="scanner-disclosure">
                   {t(
-                    "Screenshot scan sends this image to the authenticated scanner endpoint for this request only. AI vision transcribes only what is legible: symbol, timeframe, visible candles and the latest price. Volume and prices are never invented; volume, CVD order flow, news and session are marked unverified. You must confirm the AI-read price. The result is labeled Screenshot estimate and expires after 2 candles.",
-                    "Screenshot scan သည် ဤပုံကို authenticated scanner endpoint သို့ ဤတောင်းဆိုမှုအတွက်သာ ပို့သည်။ AI vision သည် မြင်နိုင်သော symbol, timeframe, candle များနှင့် နောက်ဆုံးဈေးကိုသာ ရေးမှတ်သည်။ Volume နှင့် ဈေးများကို ခန့်မှန်းမထည့်ပါ။ Volume, CVD order flow, သတင်းနှင့် session တို့ကို အတည်မပြုနိုင်ဟု မှတ်သားထားသည်။ AI ဖတ်ထားသော ဈေးကို သင်အတည်ပြုရမည်။ ရလဒ်ကို Screenshot estimate ဟု တံဆိပ်တပ်ပြီး candle ၂ ခုပြီးလျှင် သက်တမ်းကုန်သည်။",
+                    "Screenshot scan sends this image to the authenticated scanner endpoint for this request only. Google Gemini AI vision transcribes only what is legible: symbol, timeframe, swing highs/lows, visible candles and the latest price. Volume and prices are never invented; volume, CVD order flow, news and session are marked unverified. You must confirm the AI-read price. The result is labeled Screenshot estimate and expires after 2 candles. Each account has a daily Screenshot scan limit (20 per day, UTC).",
+                    "Screenshot scan သည် ဤပုံကို authenticated scanner endpoint သို့ ဤတောင်းဆိုမှုအတွက်သာ ပို့သည်။ Google Gemini AI vision သည် မြင်နိုင်သော symbol, timeframe, swing highs/lows, candle များနှင့် နောက်ဆုံးဈေးကိုသာ ရေးမှတ်သည်။ Volume နှင့် ဈေးများကို ခန့်မှန်းမထည့်ပါ။ Volume, CVD order flow, သတင်းနှင့် session တို့ကို အတည်မပြုနိုင်ဟု မှတ်သားထားသည်။ AI ဖတ်ထားသော ဈေးကို သင်အတည်ပြုရမည်။ ရလဒ်ကို Screenshot estimate ဟု တံဆိပ်တပ်ပြီး candle ၂ ခုပြီးလျှင် သက်တမ်းကုန်သည်။ အကောင့်တစ်ခုလျှင် ယနေ့အတွက် Screenshot scan ကန့်သတ်ချက် (တစ်နေ့ ၂၀ ခု၊ UTC) ရှိသည်။",
                   )}
                 </p>
               </div>
@@ -1042,6 +1019,23 @@ export function ScannerConsole({ timeframe = "15M" }: { timeframe?: ScannerTimef
                         `— ${screenshot.requestedTimeframe} စာမျက်နှာအတွက် candle ${screenshot.candlesRead} ခု မြင်ရသည်။`,
                       )}
                     </p>
+                    {(screenshot.market?.swingHighs.length ?? 0) > 0 ||
+                    (screenshot.market?.swingLows.length ?? 0) > 0 ? (
+                      <p className="caption scanner-swing-read">
+                        {t("AI-marked swing highs", "AI မှတ်ထားသော swing highs")}:{" "}
+                        <strong className="numeric">
+                          {screenshot.market?.swingHighs.length
+                            ? screenshot.market.swingHighs.map((value) => money(value)).join(", ")
+                            : "—"}
+                        </strong>{" "}
+                        · {t("swing lows", "swing lows")}:{" "}
+                        <strong className="numeric">
+                          {screenshot.market?.swingLows.length
+                            ? screenshot.market.swingLows.map((value) => money(value)).join(", ")
+                            : "—"}
+                        </strong>
+                      </p>
+                    ) : null}
                     {screenshot.issues.length > 0 && (
                       <p className="scanner-price-confirm-warning" role="status">
                         {screenshot.issues[0]}
@@ -1369,6 +1363,14 @@ function SubscriptionStatusPanel({
         <div className="scanner-subscription-value">
           <strong>{[statusLabel, planLabel].filter(Boolean).join(" · ")}</strong>
           <span>{expiryLabel}</span>
+          {status.screenshotQuota && (
+            <span>
+              {t(
+                `Screenshot scans today: ${status.screenshotQuota.remaining} of ${status.screenshotQuota.limit} left (resets 00:00 UTC).`,
+                `ယနေ့ Screenshot scan — ${status.screenshotQuota.limit} ခုအနက် ${status.screenshotQuota.remaining} ခု ကျန်သည် (00:00 UTC တွင် ပြန်စ)။`,
+              )}
+            </span>
+          )}
         </div>
       ) : null}
       <small>

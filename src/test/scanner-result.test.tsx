@@ -147,7 +147,7 @@ describe("Screenshot estimate result card", () => {
     );
 
     expect(screen.getByText("WAIT")).toBeInTheDocument();
-    expect(screen.getByText(/shows EURUSD, not XAUUSD/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/shows EURUSD, not XAUUSD/i).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: /confirm read price to save/i })).toBeDisabled();
   });
 });

@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { MentorReviewRow } from "@/lib/mentor-review";
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -46,6 +47,13 @@ export type JournalTradeRow = {
   reflection: string;
   traded_at: string;
   created_at: string;
+  session: string;
+  setup_type: string;
+  followed_plan: boolean | null;
+  mistake_tags: string[];
+  r_multiple: number | null;
+  before_image_path: string | null;
+  after_image_path: string | null;
 };
 
 type Database = {
@@ -92,6 +100,34 @@ type Database = {
         Update: Partial<{ email: string; role: "user" | "admin" }>;
         Relationships: [];
       };
+      mentor_reviews: {
+        Row: MentorReviewRow;
+        Insert: Omit<MentorReviewRow, "id" | "created_at" | "updated_at"> & {
+          id?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Omit<MentorReviewRow, "id" | "user_id" | "created_at">>;
+        Relationships: [];
+      };
+      ai_daily_usage: {
+        Row: {
+          user_id: string;
+          usage_date: string;
+          feature: "mentor_trade" | "mentor_weekly" | "screenshot_scan";
+          used: number;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          usage_date?: string;
+          feature: "mentor_trade" | "mentor_weekly" | "screenshot_scan";
+          used?: number;
+          updated_at?: string;
+        };
+        Update: Partial<{ used: number; updated_at: string }>;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;
@@ -121,6 +157,23 @@ export function getSupabaseClient(): SupabaseClient<Database> | null {
     },
   });
   return singleton;
+}
+
+// Sign-up runs on a throwaway client that never persists its session. The shared
+// app client therefore never receives a SIGNED_IN session, so the new account
+// always goes through the explicit sign-in step without a sign-out request.
+export function createEmailSignupClient(): SupabaseClient<Database> | null {
+  const url = publicEnv.NEXT_PUBLIC_SUPABASE_URL;
+  const key = publicEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return null;
+  return createClient<Database>(url, key, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storageKey: "delta-vault-signup",
+    },
+  });
 }
 
 export async function getVaultAccessToken(): Promise<string | null> {
