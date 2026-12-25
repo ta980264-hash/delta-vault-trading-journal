@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Activity, BarChart3, Crosshair, Target, TrendingDown, TrendingUp } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
+import { Skeleton } from "@/components/skeleton";
 import { mistakeTagLabel } from "@/lib/journal-labels";
 import {
   computeJournalStats,
@@ -99,6 +100,31 @@ export function JournalStats({ trades }: { trades: TradeEntry[] }) {
           </strong>
           <small>{profitFactorHint}</small>
         </article>
+      </div>
+    </section>
+  );
+}
+
+export function JournalStatsSkeleton() {
+  const { t } = useLanguage();
+  return (
+    <section
+      className="journal-stats journal-stats-skeleton"
+      aria-busy="true"
+      aria-label={t("Loading performance snapshot", "စွမ်းဆောင်ရည် အနှစ်ချုပ် ရယူနေသည်")}
+    >
+      <div className="journal-stats-head">
+        <Skeleton className="h-3.5 w-44" />
+        <Skeleton className="h-2.5 w-24" />
+      </div>
+      <div className="journal-kpi-grid">
+        {Array.from({ length: 4 }, (_, index) => (
+          <article key={index} className="journal-kpi journal-kpi-skeleton">
+            <Skeleton className="h-2.5 w-20" />
+            <Skeleton className="h-6 w-24" />
+            <Skeleton className="h-2.5 w-28 max-w-full" />
+          </article>
+        ))}
       </div>
     </section>
   );

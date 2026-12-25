@@ -1,8 +1,16 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, ImagePlus, Loader2, X } from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { ImagePlus, Loader2, X } from "lucide-react";
 import { useVaultAccount } from "@/components/subscriptions";
+import { SuccessCheck } from "@/components/success-check";
+import { hapticError, hapticSuccess } from "@/lib/haptics";
 import { useLanguage, useRecordLabel } from "@/lib/i18n";
 import { mistakeTagLabel } from "@/lib/journal-labels";
 import {
@@ -93,14 +101,41 @@ export function JournalEntrySheet({
   defaultTradedAt,
   onSaved,
 }: JournalEntrySheetProps) {
+  const [mounted, setMounted] = useState(open);
+  const [session, setSession] = useState(0);
+  const wasOpen = useRef(open);
+  const lastTrade = useRef<TradeEntry | null>(trade);
+  if (open) lastTrade.current = trade;
+
+  useEffect(() => {
+    if (open && !wasOpen.current) setSession((count) => count + 1);
+    wasOpen.current = open;
+  }, [open]);
+
+  // Keep the sheet mounted briefly after closing so the slide-down exit can play.
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      return;
+    }
+    if (!mounted) return;
+    const reduceMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => setMounted(false), reduceMotion ? 0 : 220);
+    return () => window.clearTimeout(timer);
+  }, [open, mounted]);
+
+  const sheetTrade = open ? trade : lastTrade.current;
+
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="journal-sheet-overlay" />
-        {open && (
+        {mounted && <Dialog.Overlay forceMount className="journal-sheet-overlay" />}
+        {mounted && (
           <SheetInner
-            key={trade?.id ?? "new"}
-            trade={trade}
+            key={`${sheetTrade?.id ?? "new"}-${session}`}
+            trade={sheetTrade}
             defaultTradedAt={defaultTradedAt}
             onOpenChange={onOpenChange}
             onSaved={onSaved}
@@ -139,6 +174,13 @@ function SheetInner({ trade, defaultTradedAt, onOpenChange, onSaved }: SheetInne
   );
   const previewUrls = useRef<Set<string>>(new Set());
   const closeTimer = useRef<number | null>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{
+    pointerId: number;
+    startY: number;
+    delta: number;
+    dragging: boolean;
+  } | null>(null);
 
   useEffect(() => {
     const urls = previewUrls.current;
@@ -148,8 +190,67 @@ function SheetInner({ trade, defaultTradedAt, onOpenChange, onSaved }: SheetInne
     };
   }, []);
 
+  useEffect(() => {
+    if (formError) hapticError();
+  }, [formError]);
+
+  useEffect(() => {
+    if (success) hapticSuccess();
+  }, [success]);
+
   const busy = saving || success;
   const compressing = beforeImage.compressing || afterImage.compressing;
+
+  function clearDrag() {
+    drag.current = null;
+    const node = sheetRef.current;
+    if (!node) return;
+    node.classList.remove("is-dragging");
+    node.style.removeProperty("--sheet-drag");
+  }
+
+  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (busy || drag.current) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target?.closest(".journal-sheet-head, .journal-sheet-grabber")) return;
+    if (target.closest("button, a, input, select, textarea")) return;
+    drag.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      delta: 0,
+      dragging: false,
+    };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Pointer capture is unavailable for synthetic or already-released pointers.
+    }
+  }
+
+  function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const state = drag.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    const delta = Math.max(0, event.clientY - state.startY);
+    if (!state.dragging && delta < 6) return;
+    state.dragging = true;
+    state.delta = delta;
+    const node = sheetRef.current;
+    if (!node) return;
+    node.classList.add("is-dragging");
+    node.style.setProperty("--sheet-drag", `${delta}px`);
+  }
+
+  function handlePointerEnd(event: ReactPointerEvent<HTMLDivElement>) {
+    const state = drag.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    if (state.delta > 96) {
+      drag.current = null;
+      sheetRef.current?.classList.remove("is-dragging");
+      onOpenChange(false);
+      return;
+    }
+    clearDrag();
+  }
   const suggestedSession = trade?.session || suggestSession(new Date(`${defaultTradedAt}:00`));
   const tradedAtDefault = trade ? localDateTimeInput(new Date(trade.tradedAt)) : defaultTradedAt;
 
@@ -416,13 +517,20 @@ function SheetInner({ trade, defaultTradedAt, onOpenChange, onSaved }: SheetInne
       trade: entry,
       syncPending: Boolean(user && !synced),
     });
-    closeTimer.current = window.setTimeout(() => onOpenChange(false), 650);
+    closeTimer.current = window.setTimeout(() => onOpenChange(false), 820);
   }
 
   return (
     <Dialog.Content
+      ref={sheetRef}
+      forceMount
       className="journal-sheet journal-scope"
       aria-describedby={undefined}
+      data-success={success ? "true" : undefined}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
       onEscapeKeyDown={(event) => {
         if (busy) event.preventDefault();
       }}
@@ -730,10 +838,14 @@ function SheetInner({ trade, defaultTradedAt, onOpenChange, onSaved }: SheetInne
           >
             {t("Cancel", "ပယ်ဖျက်")}
           </button>
-          <button type="submit" className="primary-button" disabled={busy || compressing}>
+          <button
+            type="submit"
+            className={`primary-button ${success ? "is-success" : ""}`.trim()}
+            disabled={busy || compressing}
+          >
             {success ? (
               <>
-                <Check size={16} /> {t("Saved", "သိမ်းပြီးပါပြီ")}
+                <SuccessCheck size={17} /> {t("Saved", "သိမ်းပြီးပါပြီ")}
               </>
             ) : saving ? (
               <>
@@ -747,6 +859,16 @@ function SheetInner({ trade, defaultTradedAt, onOpenChange, onSaved }: SheetInne
           </button>
         </div>
       </form>
+      {success && (
+        <div className="journal-sheet-success" role="status" aria-live="polite">
+          <SuccessCheck size={46} />
+          <span>
+            {isEditing
+              ? t("Changes saved", "အပြောင်းအလဲ သိမ်းပြီးပါပြီ")
+              : t("Trade saved", "Trade သိမ်းပြီးပါပြီ")}
+          </span>
+        </div>
+      )}
     </Dialog.Content>
   );
 }

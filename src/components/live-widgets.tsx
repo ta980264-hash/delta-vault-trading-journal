@@ -3,6 +3,7 @@ import { Clock3, Gauge, ShieldCheck } from "lucide-react";
 import { formatCountdown, getMarketSession } from "@/lib/market-session";
 import { localDateKey, useDailyRiskLimit, useTrades } from "@/lib/trades";
 import { useLanguage } from "@/lib/i18n";
+import { Skeleton } from "@/components/skeleton";
 
 type FearGreedReading = { score: number; classification: string; updatedAt: string };
 
@@ -34,7 +35,7 @@ export function FearGreedWidget() {
   }, [retry]);
 
   return (
-    <article className="glass pulse-card">
+    <article className="glass pulse-card" aria-busy={!reading && !failed ? true : undefined}>
       <span className="pulse-icon">
         <Gauge size={15} />
       </span>
@@ -45,12 +46,13 @@ export function FearGreedWidget() {
             <>
               {reading.score} <small>· {reading.classification}</small>
             </>
+          ) : failed ? (
+            <small>{t("Unavailable", "မရနိုင်ပါ")}</small>
           ) : (
-            <small>
-              {failed
-                ? t("Unavailable", "မရနိုင်ပါ")
-                : t("Loading live index…", "Live index ရယူနေသည်…")}
-            </small>
+            <>
+              <Skeleton className="h-5 w-24" />
+              <span className="sr-only">{t("Loading live index…", "Live index ရယူနေသည်…")}</span>
+            </>
           )}
         </strong>
         {failed && reading && (

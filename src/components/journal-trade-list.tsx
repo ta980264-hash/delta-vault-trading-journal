@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { TradeMentor } from "@/components/trade-mentor";
+import { Skeleton } from "@/components/skeleton";
 import { useLanguage, useRecordLabel } from "@/lib/i18n";
 import { useJournalImageUrl } from "@/lib/journal-images";
 import { mistakeTagLabel } from "@/lib/journal-labels";
@@ -21,6 +22,7 @@ import type { TradeEntry } from "@/lib/trades";
 
 type JournalTradeListProps = {
   trades: TradeEntry[];
+  loading?: boolean;
   onEdit: (trade: TradeEntry) => void;
   onDelete: (trade: TradeEntry) => Promise<void>;
   onAdd: () => void;
@@ -35,9 +37,48 @@ function pnlClass(value: number): string {
   return "journal-pnl pnl-flat";
 }
 
-export function JournalTradeList({ trades, onEdit, onDelete, onAdd }: JournalTradeListProps) {
+export function JournalTradeList({
+  trades,
+  loading = false,
+  onEdit,
+  onDelete,
+  onAdd,
+}: JournalTradeListProps) {
   const { t } = useLanguage();
   const [preview, setPreview] = useState<PreviewImage | null>(null);
+
+  if (loading) {
+    return (
+      <div
+        className="journal-trade-list"
+        aria-busy="true"
+        aria-label={t("Loading trades", "Trade များ ရယူနေသည်")}
+      >
+        {Array.from({ length: 3 }, (_, index) => (
+          <div key={index} className="journal-trade-card journal-trade-card-skeleton">
+            <div className="journal-trade-head">
+              <div className="journal-trade-id">
+                <Skeleton className="h-9 w-9 rounded-xl" />
+                <div className="flex flex-col gap-2">
+                  <Skeleton className="h-3 w-20" />
+                  <Skeleton className="h-2.5 w-28" />
+                </div>
+              </div>
+              <div className="journal-trade-result">
+                <Skeleton className="h-5 w-20" />
+                <Skeleton className="h-2.5 w-14" />
+              </div>
+            </div>
+            <div className="journal-chip-row">
+              <Skeleton className="h-6 w-16 rounded-full" />
+              <Skeleton className="h-6 w-20 rounded-full" />
+              <Skeleton className="h-6 w-14 rounded-full" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   if (!trades.length) {
     return (

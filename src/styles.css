@@ -8179,3 +8179,2027 @@ html[lang="my"] .page-heading p {
     padding: 13px;
   }
 }
+
+/* ==========================================================================
+   Premium monochrome polish — Account, Dashboard, Journal
+   Black / white / grey luxury layer: consistent spacing and type, soft glass
+   cards, 150–300ms motion, press feedback, skeletons, animated success check,
+   smooth bottom sheet and reduced-motion fallbacks. Transform/opacity only.
+   ========================================================================== */
+:root {
+  --lux-bg: #050506;
+  --lux-surface: #0b0b0d;
+  --lux-border: rgba(255, 255, 255, 0.08);
+  --lux-border-soft: rgba(255, 255, 255, 0.06);
+  --lux-border-strong: rgba(255, 255, 255, 0.18);
+  --lux-highlight: rgba(255, 255, 255, 0.07);
+  --lux-muted: oklch(0.67 0 0);
+  --lux-radius: 18px;
+  --lux-radius-sm: 12px;
+  --lux-pad: 24px;
+  --lux-gap: 18px;
+  --lux-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --lux-fast: 150ms;
+  --lux-base: 220ms;
+  --lux-slow: 280ms;
+  --motion-fast: var(--lux-fast);
+  --motion-base: var(--lux-base);
+  --motion-slow: var(--lux-slow);
+  --ease-lux: var(--lux-ease);
+  --success: oklch(0.96 0 0);
+  --loss: oklch(0.66 0 0);
+  --muted-foreground: var(--lux-muted);
+  --border: var(--lux-border);
+  --input: var(--lux-border);
+}
+
+html,
+body,
+.vault-app {
+  background-color: var(--lux-bg);
+}
+
+body {
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.vault-app {
+  background: linear-gradient(180deg, #08080a 0, var(--lux-bg) 360px);
+}
+
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+/* ---------- Top bar and navigation ---------- */
+.topbar {
+  height: 78px;
+  background: rgba(5, 5, 6, 0.82);
+  border-bottom: 1px solid var(--lux-border-soft);
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+}
+
+.brand {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.brand-mark {
+  flex-basis: 36px;
+  width: 36px;
+  height: 36px;
+}
+
+.brand small {
+  margin-top: 4px;
+  font-size: 7.5px;
+  letter-spacing: 0.24em;
+  color: var(--lux-muted);
+}
+
+.nav-link {
+  font-size: 12.5px;
+  letter-spacing: 0.01em;
+  color: var(--lux-muted);
+  transition: color var(--lux-base) var(--lux-ease);
+}
+
+.nav-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: #fff;
+  transform: scaleX(0);
+  opacity: 0;
+  transition:
+    transform var(--lux-base) var(--lux-ease),
+    opacity var(--lux-base) var(--lux-ease);
+}
+
+.nav-link.active::after {
+  transform: scaleX(1);
+  opacity: 1;
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.35);
+}
+
+.nav-link:active {
+  opacity: 0.7;
+}
+
+.icon-button {
+  border-radius: 999px;
+  transition:
+    background-color var(--lux-fast) ease,
+    color var(--lux-fast) ease,
+    transform var(--lux-fast) var(--lux-ease);
+}
+
+.icon-button:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--foreground);
+}
+
+.icon-button:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+.main-content {
+  padding-top: 38px;
+}
+
+.page-transition {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--lux-base) var(--lux-ease),
+    transform var(--lux-base) var(--lux-ease);
+}
+
+.page-transition[data-enter="false"] {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+/* ---------- Page heading and typography ---------- */
+.page-heading {
+  align-items: flex-end;
+  gap: 18px;
+  margin-bottom: 26px;
+}
+
+.eyebrow {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.17em;
+  color: var(--lux-muted);
+  margin-bottom: 10px;
+}
+
+.page-heading .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.page-heading .eyebrow::before {
+  content: "";
+  width: 22px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+h1 {
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.14;
+  letter-spacing: -0.035em;
+}
+
+h2 {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.page-heading p {
+  max-width: 560px;
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--lux-muted);
+}
+
+.heading-actions {
+  gap: 12px;
+}
+
+/* ---------- Shared glass cards ---------- */
+.glass,
+.portfolio-summary,
+.journal-kpi,
+.account-panel,
+.account-subscription-panel,
+.paywall-wrap,
+.plan-card,
+.journal-trade-card,
+.calendar-card,
+.recent-card {
+  position: relative;
+  border: 1px solid var(--lux-border);
+  border-radius: var(--lux-radius);
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.045),
+      rgba(255, 255, 255, 0.015) 45%,
+      rgba(255, 255, 255, 0.01)
+    ),
+    var(--lux-surface);
+  box-shadow:
+    inset 0 1px 0 var(--lux-highlight),
+    0 28px 60px -44px rgba(0, 0, 0, 0.95);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.portfolio-summary::before,
+.calendar-card::before,
+.account-subscription-panel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 24px;
+  right: 24px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+  pointer-events: none;
+}
+
+/* ---------- Buttons: consistent shape + press feedback ---------- */
+.primary-button {
+  min-height: 44px;
+  padding: 12px 18px;
+  border: 1px solid #fff;
+  border-radius: 12px;
+  background: #fff;
+  color: #070708;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow:
+    0 12px 30px -18px rgba(255, 255, 255, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  transition:
+    transform var(--lux-fast) var(--lux-ease),
+    background-color var(--lux-fast) ease,
+    filter var(--lux-fast) ease,
+    opacity var(--lux-fast) ease;
+}
+
+.primary-button:hover {
+  transform: translateY(-1px);
+  filter: brightness(0.92);
+}
+
+.primary-button:active:not(:disabled) {
+  transform: scale(0.97);
+  filter: brightness(0.85);
+}
+
+.primary-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+  box-shadow: none;
+}
+
+.secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 10px 16px;
+  border: 1px solid var(--lux-border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform var(--lux-fast) var(--lux-ease),
+    background-color var(--lux-fast) ease,
+    border-color var(--lux-fast) ease,
+    color var(--lux-fast) ease;
+}
+
+.secondary-button:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: var(--lux-border-strong);
+}
+
+.secondary-button:active {
+  transform: scale(0.97);
+}
+
+.account-panel .primary-button,
+.plan-card .primary-button,
+.admin-request .primary-button {
+  border-radius: 12px;
+  padding: 0 16px;
+  border-color: #fff;
+  background: #fff;
+  color: #070708;
+  font-size: 13.5px;
+  letter-spacing: 0.01em;
+}
+
+.account-panel .secondary-button,
+.plan-card .secondary-button,
+.admin-request .secondary-button {
+  border-radius: 12px;
+  padding: 0 16px;
+  border: 1px solid var(--lux-border);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 13px;
+  transition:
+    transform var(--lux-fast) var(--lux-ease),
+    background-color var(--lux-fast) ease,
+    border-color var(--lux-fast) ease;
+}
+
+.account-panel .secondary-button:hover,
+.plan-card .secondary-button:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: var(--lux-border-strong);
+}
+
+.account-panel .primary-button:active:not(:disabled),
+.account-panel .secondary-button:active:not(:disabled),
+.plan-card .primary-button:active:not(:disabled),
+.plan-card .secondary-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.journal-secondary-button {
+  min-height: 42px;
+  padding: 10px 16px;
+  border-color: var(--lux-border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 12.5px;
+  transition:
+    transform var(--lux-fast) var(--lux-ease),
+    background-color var(--lux-fast) ease,
+    border-color var(--lux-fast) ease;
+}
+
+.journal-secondary-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.journal-icon-btn {
+  min-height: 36px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  transition:
+    transform var(--lux-fast) var(--lux-ease),
+    color var(--lux-fast) ease,
+    background-color var(--lux-fast) ease,
+    border-color var(--lux-fast) ease;
+}
+
+.journal-icon-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.account-panel .text-button,
+.plan-card .text-button {
+  font-size: 12.5px;
+  min-height: 42px;
+  transition:
+    color var(--lux-fast) ease,
+    transform var(--lux-fast) var(--lux-ease);
+}
+
+.account-panel .text-button:hover,
+.plan-card .text-button:hover,
+.telegram-fallback:hover {
+  color: var(--foreground);
+}
+
+.account-panel .text-button:active,
+.plan-card .text-button:active {
+  transform: scale(0.97);
+}
+
+.live-badge {
+  transition:
+    transform var(--lux-fast) var(--lux-ease),
+    background-color var(--lux-fast) ease,
+    border-color var(--lux-fast) ease;
+}
+
+.live-badge:active {
+  transform: scale(0.94);
+}
+
+/* ---------- Dashboard ---------- */
+.portfolio-summary {
+  padding: 26px 28px;
+  margin-bottom: 18px;
+  gap: 28px;
+  align-items: center;
+}
+
+.portfolio-lead {
+  gap: 8px;
+}
+
+.portfolio-lead .stat-top {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--lux-muted);
+}
+
+.portfolio-profit {
+  font-size: clamp(32px, 5vw, 44px);
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.05em;
+}
+
+.portfolio-balance {
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+  color: var(--lux-muted);
+}
+
+.portfolio-stat {
+  padding: 6px 24px;
+  border-left-color: var(--lux-border-soft);
+}
+
+.portfolio-stat .stat-top {
+  font-size: 9.5px;
+  letter-spacing: 0.13em;
+  color: var(--lux-muted);
+}
+
+.portfolio-stat .stat-value {
+  margin-top: 12px;
+  font-size: 22px;
+}
+
+.market-pulse-grid {
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.pulse-card {
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 16px;
+}
+
+.pulse-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--foreground);
+}
+
+.pulse-label {
+  font-size: 9.5px;
+  letter-spacing: 0.13em;
+}
+
+.pulse-card strong {
+  margin-top: 6px;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+}
+
+.pulse-card strong small {
+  font-size: 11px;
+}
+
+.pulse-card .widget-status,
+.pulse-card small {
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.live-badge,
+.session-live-badge {
+  padding: 6px 9px;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+}
+
+.recent-card {
+  padding: 24px 24px 6px;
+}
+
+.recent-card .caption {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--lux-muted);
+}
+
+.terminal-recent {
+  margin-top: 0;
+}
+
+.terminal-recent .trade-list {
+  margin-top: 8px;
+}
+
+.terminal-recent .trade-row {
+  gap: 14px;
+  padding: 15px 4px;
+  border-radius: 10px;
+  transition: background-color var(--lux-fast) ease;
+}
+
+.terminal-recent .trade-row:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.terminal-recent .trade-row:active {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.trade-direction {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.trade-info strong {
+  font-size: 12.5px;
+}
+
+.trade-info > span {
+  margin-top: 4px;
+  font-size: 10px;
+  color: var(--lux-muted);
+}
+
+.trade-outcome strong {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.trade-outcome small {
+  font-size: 10px;
+  color: var(--lux-muted);
+}
+
+/* ---------- Account ---------- */
+.account-page-grid {
+  gap: 20px;
+}
+
+.account-panel {
+  gap: 18px;
+  padding: 26px;
+}
+
+.account-panel.account-panel-compact {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.account-icon {
+  width: 46px;
+  height: 46px;
+  border: 1px solid var(--lux-border);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--foreground);
+}
+
+.account-icon-created {
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+}
+
+.account-panel-copy h2,
+.paywall-heading h2 {
+  margin: 6px 0 8px;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+}
+
+.account-panel-copy p,
+.account-subscription-panel > p,
+.paywall-heading > p,
+.plan-card > p {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--lux-muted);
+}
+
+.account-form {
+  gap: 8px;
+  animation: luxFadeUp var(--lux-base) var(--lux-ease);
+}
+
+.account-form label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: oklch(0.86 0 0);
+}
+
+.account-form input {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--lux-border);
+  border-radius: 12px;
+  background: #070709;
+  font-size: 16px;
+  transition:
+    border-color var(--lux-fast) ease,
+    box-shadow var(--lux-fast) ease;
+}
+
+.account-form input:focus {
+  border-color: rgba(255, 255, 255, 0.34);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.06);
+}
+
+.account-form input + label {
+  margin-top: 8px;
+}
+
+.account-form .primary-button {
+  min-height: 48px;
+  margin-top: 10px;
+}
+
+.account-skeleton-form {
+  gap: 10px;
+  animation: none;
+}
+
+.password-toggle {
+  right: 5px;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+}
+
+.account-panel-copy .account-created-email {
+  margin-top: 12px;
+  padding: 11px 12px;
+  border-color: var(--lux-border);
+  border-radius: 10px;
+  background: #070709;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.account-panel-created {
+  animation: luxFadeUp var(--lux-base) var(--lux-ease);
+}
+
+.account-subscription-panel {
+  gap: 18px;
+  padding: 26px;
+}
+
+.account-status-card {
+  gap: 8px;
+  padding: 14px;
+  border-color: var(--lux-border-soft);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 13px;
+}
+
+.account-subscription-panel .account-status-card {
+  margin-top: 0;
+}
+
+.account-subscription-panel > p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.subscription-status {
+  padding: 6px 11px;
+  border-color: var(--lux-border);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+}
+
+.subscription-status.active {
+  border-color: #fff;
+  background: #fff;
+  color: #070708;
+  font-weight: 600;
+}
+
+.subscription-status.pending {
+  border-color: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--foreground);
+}
+
+.account-subscription-panel .paywall-wrap {
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.plan-card {
+  gap: 12px;
+  padding: 18px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+  box-shadow: none;
+}
+
+.plan-card-selected {
+  border-color: rgba(255, 255, 255, 0.3);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.plan-card h3 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.plan-card .plan-duration {
+  font-size: 12.5px;
+  color: var(--lux-muted);
+}
+
+.plan-price strong {
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+
+.plan-price span {
+  font-size: 12.5px;
+  color: var(--lux-muted);
+}
+
+.plan-card ul {
+  gap: 9px;
+  font-size: 12.5px;
+  color: oklch(0.8 0 0);
+}
+
+.plan-request-note {
+  font-size: 11.5px;
+  color: var(--lux-muted);
+}
+
+.plan-request-note textarea {
+  padding: 10px 12px;
+  border-color: var(--lux-border);
+  border-radius: 10px;
+  background: #070709;
+  font-size: 13px;
+}
+
+.telegram-fallback {
+  font-size: 12px;
+  color: var(--lux-muted);
+}
+
+.request-details {
+  font-size: 12px;
+  color: var(--lux-muted);
+}
+
+/* ---------- Journal ---------- */
+.journal-scope {
+  --success: oklch(0.96 0 0);
+  --loss: oklch(0.64 0 0);
+}
+
+.journal-scope .overview-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  border: 1px solid var(--lux-border);
+  border-radius: 16px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.012)),
+    var(--lux-surface);
+  box-shadow: inset 0 1px 0 var(--lux-highlight);
+}
+
+.overview-strip .section-label {
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  color: var(--foreground);
+}
+
+.result-pills {
+  gap: 8px;
+}
+
+.result-pills-skeleton {
+  width: auto;
+}
+
+.result {
+  gap: 6px;
+  padding: 8px 12px;
+  border-color: var(--lux-border-soft);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.mentor-review > .secondary-button {
+  align-self: flex-start;
+}
+
+.result small {
+  font-size: 10px;
+  color: var(--lux-muted);
+}
+
+.result.win {
+  color: var(--foreground);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.result.loss {
+  color: var(--loss);
+  background: rgba(255, 255, 255, 0.02);
+  border-color: var(--lux-border-soft);
+}
+
+.result.be {
+  color: var(--lux-muted);
+  background: transparent;
+}
+
+.journal-stats {
+  margin: 4px 0 22px;
+}
+
+.journal-stats-head {
+  margin-bottom: 14px;
+}
+
+.journal-stats-scope {
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  color: var(--lux-muted);
+}
+
+.journal-kpi-grid {
+  gap: 14px;
+}
+
+.journal-kpi {
+  gap: 9px;
+  padding: 20px 20px 18px;
+  border-radius: 16px;
+  transition: border-color var(--lux-fast) ease;
+}
+
+.journal-kpi:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.journal-kpi-skeleton:hover {
+  border-color: var(--lux-border);
+}
+
+.journal-kpi-label {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.journal-kpi-value {
+  font-size: clamp(22px, 2.4vw, 28px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+.journal-kpi small {
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.two-column {
+  gap: 20px;
+}
+
+.calendar-card {
+  padding: 24px;
+}
+
+.calendar-month h2 {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.calendar-month .icon-button {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--lux-border-soft);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.calendar-grid {
+  gap: 7px;
+  margin-top: 18px;
+}
+
+.calendar-day-name {
+  padding: 6px 0;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: var(--lux-muted);
+}
+
+.calendar-day {
+  height: 74px;
+  padding: 10px;
+  border-color: var(--lux-border-soft);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.018);
+  color: var(--lux-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: -0.02em;
+  transition:
+    background-color var(--lux-fast) ease,
+    border-color var(--lux-fast) ease,
+    color var(--lux-fast) ease,
+    transform var(--lux-fast) var(--lux-ease);
+}
+
+.calendar-day:hover {
+  border-color: var(--lux-border-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--foreground);
+}
+
+.calendar-day:active {
+  transform: scale(0.97);
+}
+
+.calendar-day.win {
+  color: var(--foreground);
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.calendar-day.loss {
+  color: var(--loss);
+  background: rgba(255, 255, 255, 0.018);
+  border-color: var(--lux-border-soft);
+}
+
+.calendar-day.be {
+  color: var(--foreground);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.calendar-day.chosen {
+  outline: 1px solid rgba(255, 255, 255, 0.72);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.04);
+}
+
+.calendar-day small {
+  font-size: 9px;
+  opacity: 0.85;
+}
+
+.legend {
+  gap: 18px;
+  margin-top: 18px;
+  font-size: 10px;
+  color: var(--lux-muted);
+}
+
+.calendar-detail {
+  margin-top: 18px;
+  padding: 13px 15px;
+  border: 1px solid var(--lux-border-soft);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.025);
+  font-size: 12px;
+  color: var(--lux-muted);
+}
+
+.journal-history {
+  margin-top: 18px;
+  padding: 24px 24px 18px;
+}
+
+.journal-history .row h2 {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.journal-trade-list {
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.journal-trade-card {
+  gap: 14px;
+  padding: 20px 20px 16px;
+  border-radius: 16px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.012)), #09090b;
+  transition:
+    border-color var(--lux-fast) ease,
+    background-color var(--lux-fast) ease;
+}
+
+.journal-trade-card:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.journal-trade-card-skeleton:hover {
+  border-color: var(--lux-border);
+}
+
+.journal-direction {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.journal-trade-id strong {
+  font-size: 13.5px;
+  letter-spacing: 0.01em;
+}
+
+.journal-trade-id small {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--lux-muted);
+}
+
+.journal-trade-result strong {
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+.journal-trade-result small {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--lux-muted);
+}
+
+.journal-chip {
+  padding: 5px 9px;
+  border-color: var(--lux-border-soft);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--lux-muted);
+  font-size: 10.5px;
+}
+
+.journal-chip.review {
+  border-color: rgba(255, 255, 255, 0.06);
+  background: transparent;
+}
+
+.journal-chip.plan-yes {
+  color: var(--foreground);
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.journal-chip.plan-no,
+.journal-chip.mistake {
+  color: oklch(0.78 0 0);
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.journal-trade-reflection {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: oklch(0.82 0 0);
+}
+
+.journal-image-label {
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  color: var(--lux-muted);
+}
+
+.journal-image-btn,
+.journal-image-skeleton {
+  border-radius: 10px;
+}
+
+.journal-image-skeleton {
+  border-color: var(--lux-border-soft);
+}
+
+.journal-trade-footer {
+  gap: 8px;
+  padding-top: 12px;
+  border-top-color: var(--lux-border-soft);
+}
+
+.journal-empty {
+  gap: 10px;
+  margin-top: 14px;
+  padding: 34px 14px 30px;
+  border-top-color: var(--lux-border-soft);
+}
+
+.journal-empty strong {
+  font-size: 14px;
+}
+
+.journal-empty p {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.journal-breakdown {
+  gap: 18px;
+  padding: 22px;
+  border-radius: 18px;
+}
+
+.journal-breakdown h2,
+.journal-breakdown h3 {
+  font-size: 13px;
+  letter-spacing: -0.01em;
+}
+
+.journal-session {
+  gap: 5px;
+  padding: 14px;
+  border-color: var(--lux-border-soft);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.journal-session strong {
+  font-size: 15px;
+}
+
+.journal-mistakes,
+.journal-plan-rate {
+  padding-top: 16px;
+  border-top-color: var(--lux-border-soft);
+}
+
+.journal-account-note {
+  gap: 10px;
+  padding: 20px 22px;
+  border-radius: 18px;
+}
+
+.journal-account-note .caption {
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.mentor-review {
+  gap: 14px;
+  padding: 24px;
+  margin-bottom: 20px;
+  border-radius: 18px;
+}
+
+.mentor-review h2 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.mentor-review > p {
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.journal-toast {
+  padding: 11px 16px;
+  border-color: var(--lux-border);
+  border-radius: 999px;
+  background: rgba(18, 18, 20, 0.94);
+  font-size: 12px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.journal-toast svg {
+  color: var(--foreground);
+}
+
+/* ---------- Bottom sheet motion + drag ---------- */
+.journal-sheet-overlay {
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: none;
+}
+
+.journal-sheet-overlay[data-state="open"] {
+  animation: luxOverlayIn var(--lux-base) ease-out;
+}
+
+.journal-sheet-overlay[data-state="closed"] {
+  animation: luxOverlayOut 200ms ease-in both;
+  pointer-events: none;
+}
+
+.journal-sheet {
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  transform: translateY(var(--sheet-drag, 0px));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 0;
+  border-radius: 24px 24px 0 0;
+  background: linear-gradient(180deg, #121214, #0a0a0c 42%);
+  box-shadow:
+    0 -30px 90px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  animation: none;
+  transition: transform 220ms var(--lux-ease);
+  touch-action: pan-y;
+}
+
+.journal-sheet.is-dragging {
+  transition: none;
+}
+
+.journal-sheet[data-state="open"] {
+  animation: luxSheetIn var(--lux-slow) var(--lux-ease);
+}
+
+.journal-sheet[data-state="closed"] {
+  animation: luxSheetOut 220ms cubic-bezier(0.4, 0, 0.7, 0.2) both;
+  pointer-events: none;
+}
+
+.journal-sheet-success {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgba(8, 8, 10, 0.9);
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  animation: luxOverlayIn 160ms ease-out;
+}
+
+.journal-sheet-grabber {
+  width: 44px;
+  height: 4px;
+  margin: 10px auto 0;
+  background: rgba(255, 255, 255, 0.24);
+  touch-action: none;
+}
+
+.journal-sheet-head {
+  padding: 12px 24px 16px;
+  border-bottom-color: var(--lux-border-soft);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.journal-sheet.is-dragging .journal-sheet-head {
+  cursor: grabbing;
+}
+
+.journal-sheet-title {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.journal-sheet-subtitle {
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--lux-muted);
+}
+
+.journal-sheet-close {
+  width: 38px;
+  height: 38px;
+  border-color: var(--lux-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--foreground);
+  transition:
+    background-color var(--lux-fast) ease,
+    transform var(--lux-fast) var(--lux-ease);
+}
+
+.journal-sheet-close:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.journal-sheet-body {
+  padding: 20px 24px 8px;
+}
+
+.journal-sheet-foot {
+  gap: 10px;
+  padding: 14px 24px calc(16px + env(safe-area-inset-bottom));
+  border-top-color: var(--lux-border-soft);
+  background: rgba(10, 10, 12, 0.92);
+}
+
+.journal-sheet-foot .primary-button {
+  min-height: 48px;
+  border-radius: 12px;
+  font-size: 13.5px;
+}
+
+.journal-form-section {
+  margin-bottom: 22px;
+}
+
+.journal-form-section legend {
+  margin-bottom: 12px;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--lux-muted);
+}
+
+.journal-form-grid {
+  gap: 14px;
+}
+
+.journal-form-grid label,
+.journal-field-label {
+  font-size: 12px;
+  color: oklch(0.86 0 0);
+}
+
+.journal-form-grid input:not([type="radio"]),
+.journal-form-grid select,
+.journal-form-grid textarea {
+  min-height: 44px;
+  padding: 11px 12px;
+  border-color: var(--lux-border);
+  border-radius: 11px;
+  background: #070709;
+  font-size: 13.5px;
+}
+
+.journal-form-grid input:not([type="radio"]):focus,
+.journal-form-grid select:focus,
+.journal-form-grid textarea:focus {
+  border-color: rgba(255, 255, 255, 0.34);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.06);
+}
+
+.journal-upload {
+  padding: 11px;
+  border-color: var(--lux-border);
+  border-radius: 12px;
+  background: #070709;
+}
+
+.journal-upload-drop {
+  border-color: rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+}
+
+.journal-choice span,
+.journal-tag-toggle {
+  min-height: 42px;
+  border-color: var(--lux-border);
+  border-radius: 10px;
+  background: #070709;
+  transition:
+    color var(--lux-fast) ease,
+    border-color var(--lux-fast) ease,
+    background-color var(--lux-fast) ease,
+    transform var(--lux-fast) var(--lux-ease);
+}
+
+.journal-tag-toggle:active,
+.journal-choice span:active {
+  transform: scale(0.96);
+}
+
+.journal-tag-toggle[aria-pressed="true"],
+.journal-choice-yes input:checked + span {
+  color: var(--foreground);
+  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.journal-choice-no input:checked + span {
+  color: oklch(0.75 0 0);
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+@keyframes luxOverlayIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes luxOverlayOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes luxSheetIn {
+  from {
+    transform: translateY(44px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes luxSheetOut {
+  from {
+    transform: translateY(var(--sheet-drag, 0px));
+    opacity: 1;
+  }
+  to {
+    transform: translateY(110%);
+    opacity: 0.35;
+  }
+}
+
+@keyframes luxFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Skeleton loaders ---------- */
+.vault-skeleton {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0.045) 25%,
+    rgba(255, 255, 255, 0.105) 45%,
+    rgba(255, 255, 255, 0.045) 65%
+  );
+  background-size: 220% 100%;
+  animation: luxShimmer 1.5s linear infinite;
+}
+
+@keyframes luxShimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
+.paywall-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.paywall-skeleton-head {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.plan-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 18px;
+  border: 1px solid var(--lux-border-soft);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.trade-row-skeleton {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 4px;
+  border-top: 1px solid var(--lux-border-soft);
+}
+
+.trade-list-skeleton .trade-row-skeleton:first-child {
+  border-top: 0;
+}
+
+.account-status-skeleton {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+/* ---------- Animated success check ---------- */
+.success-check {
+  display: inline-block;
+  flex: 0 0 auto;
+  overflow: visible;
+  vertical-align: middle;
+}
+
+.success-check-ring,
+.success-check-tick {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.success-check-ring {
+  stroke-width: 1.25;
+  stroke-dasharray: 57;
+  stroke-dashoffset: 57;
+  animation: successRing 460ms var(--lux-ease) forwards;
+}
+
+.success-check-tick {
+  stroke-width: 1.9;
+  stroke-dasharray: 16;
+  stroke-dashoffset: 16;
+  animation: successTick 340ms 220ms var(--lux-ease) forwards;
+}
+
+@keyframes successRing {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes successTick {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ---------- Mobile refinements ---------- */
+@media (max-width: 700px) {
+  .topbar {
+    height: 68px;
+  }
+
+  .brand {
+    font-size: 15.5px;
+  }
+
+  .brand-mark {
+    flex-basis: 32px;
+    width: 32px;
+    height: 32px;
+  }
+
+  .main-content {
+    padding: 24px 18px 104px;
+  }
+
+  .page-heading {
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .eyebrow {
+    font-size: 9.5px;
+    letter-spacing: 0.15em;
+    margin-bottom: 8px;
+  }
+
+  h1 {
+    font-size: 28px;
+    letter-spacing: -0.03em;
+  }
+
+  .page-heading p {
+    max-width: 280px;
+    margin-top: 8px;
+    font-size: 12.5px;
+    line-height: 1.55;
+  }
+
+  .page-heading > .primary-button,
+  .heading-actions .primary-button {
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    margin-top: 24px;
+    padding: 0;
+    gap: 0;
+    border-radius: 12px;
+    font-size: 0;
+  }
+
+  .page-heading > .primary-button svg,
+  .heading-actions .primary-button svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .page-heading > .secondary-button {
+    flex: 0 0 auto;
+    min-height: 38px;
+    margin-top: 20px;
+    padding: 8px 12px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  .portfolio-summary {
+    gap: 16px;
+    padding: 18px;
+    margin-bottom: 14px;
+  }
+
+  .portfolio-profit {
+    font-size: 30px;
+  }
+
+  .portfolio-stat {
+    padding: 4px 10px;
+  }
+
+  .market-pulse-grid {
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .pulse-card {
+    padding: 14px;
+    gap: 10px;
+  }
+
+  .recent-card {
+    padding: 18px 16px 4px;
+  }
+
+  .journal-scope .overview-strip {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px 16px;
+  }
+
+  .journal-scope .overview-strip .result-pills {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .journal-scope .overview-strip .result {
+    flex: 1;
+    justify-content: center;
+    gap: 5px;
+    padding: 8px 8px;
+    font-size: 11.5px;
+  }
+
+  .journal-scope .overview-strip .result small {
+    font-size: 9.5px;
+  }
+
+  .journal-scope .overview-strip .result-pills-skeleton .vault-skeleton {
+    flex: 1;
+  }
+
+  .journal-kpi-grid {
+    gap: 10px;
+  }
+
+  .journal-kpi {
+    padding: 15px;
+  }
+
+  .journal-kpi-value {
+    font-size: 21px;
+  }
+
+  .calendar-card {
+    padding: 18px 14px;
+  }
+
+  .calendar-card > .row {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    align-items: center;
+  }
+
+  .calendar-card .section-label {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .calendar-month {
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  .calendar-month h2 {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+
+  .calendar-month .icon-button {
+    width: 30px;
+    height: 30px;
+  }
+
+  .calendar-grid {
+    gap: 5px;
+    margin-top: 14px;
+  }
+
+  .calendar-day {
+    height: 56px;
+    padding: 7px 6px;
+    border-radius: 9px;
+    font-size: 11px;
+  }
+
+  .calendar-day small {
+    font-size: 8px;
+    letter-spacing: -0.04em;
+    white-space: nowrap;
+  }
+
+  .calendar-day-name {
+    font-size: 8px;
+    letter-spacing: 0.02em;
+  }
+
+  .calendar-detail {
+    margin-top: 14px;
+    padding: 11px 12px;
+    font-size: 11.5px;
+  }
+
+  .legend {
+    gap: 14px;
+    margin-top: 14px;
+    font-size: 9.5px;
+  }
+
+  .journal-history {
+    margin-top: 14px;
+    padding: 18px 16px 12px;
+  }
+
+  .journal-trade-card {
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .journal-trade-result strong {
+    font-size: 17px;
+  }
+
+  .journal-breakdown {
+    padding: 18px 16px;
+  }
+
+  .journal-account-note {
+    padding: 16px;
+  }
+
+  .mentor-review {
+    padding: 18px;
+    margin-bottom: 16px;
+  }
+
+  .account-page-grid {
+    gap: 14px;
+  }
+
+  .account-panel,
+  .account-subscription-panel {
+    padding: 18px;
+    gap: 16px;
+  }
+
+  .account-panel.account-panel-compact {
+    padding: 0;
+  }
+
+  .account-panel-copy h2,
+  .paywall-heading h2 {
+    font-size: 20px;
+  }
+
+  .plans-grid {
+    gap: 10px;
+  }
+
+  .plan-card {
+    padding: 16px;
+  }
+
+  .journal-sheet-head {
+    padding: 10px 18px 14px;
+  }
+
+  .journal-sheet-title {
+    font-size: 17px;
+  }
+
+  .journal-sheet-body {
+    padding: 16px 18px 6px;
+  }
+
+  .journal-sheet-foot {
+    padding: 12px 18px calc(14px + env(safe-area-inset-bottom));
+  }
+
+  .journal-sheet-foot .primary-button {
+    min-height: 46px;
+  }
+
+  .bottom-nav {
+    padding: 10px 10px max(10px, env(safe-area-inset-bottom));
+    background: rgba(5, 5, 6, 0.9);
+    border-top: 1px solid var(--lux-border-soft);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  .bottom-link {
+    gap: 5px;
+    font-size: 10px;
+    letter-spacing: 0.02em;
+    color: var(--lux-muted);
+    transition: color var(--lux-base) var(--lux-ease);
+  }
+
+  .bottom-link svg {
+    transition:
+      transform var(--lux-base) var(--lux-ease),
+      color var(--lux-base) var(--lux-ease);
+  }
+
+  .bottom-link::before {
+    content: "";
+    position: absolute;
+    top: -11px;
+    width: 28px;
+    height: 2px;
+    border-radius: 999px;
+    background: #fff;
+    transform: scaleX(0);
+    opacity: 0;
+    transition:
+      transform var(--lux-base) var(--lux-ease),
+      opacity var(--lux-base) var(--lux-ease);
+  }
+
+  .bottom-link.active::before {
+    top: -11px;
+    width: 28px;
+    transform: scaleX(1);
+    opacity: 1;
+    box-shadow: 0 0 14px rgba(255, 255, 255, 0.5);
+  }
+
+  .bottom-link.active {
+    color: var(--foreground);
+  }
+
+  .bottom-link:not(.bottom-link-primary):active svg {
+    transform: scale(0.9);
+  }
+
+  .bottom-link-primary {
+    transform: translateY(-8px);
+  }
+}
+
+@media (max-width: 420px) {
+  .calendar-day {
+    height: 46px;
+    justify-content: flex-start;
+    padding: 8px;
+    font-size: 11.5px;
+  }
+
+  .calendar-day small {
+    display: none;
+  }
+}
+
+/* ---------- Reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .page-transition {
+    transition: none !important;
+  }
+
+  .page-transition[data-enter="false"] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .vault-skeleton {
+    animation: none !important;
+    background: rgba(255, 255, 255, 0.07);
+  }
+
+  .success-check-ring,
+  .success-check-tick {
+    animation: none !important;
+    stroke-dashoffset: 0;
+  }
+
+  .journal-sheet[data-state="open"],
+  .journal-sheet[data-state="closed"],
+  .journal-sheet-overlay[data-state="open"],
+  .journal-sheet-overlay[data-state="closed"],
+  .journal-sheet-success,
+  .account-form,
+  .account-panel-created {
+    animation: none !important;
+  }
+
+  .journal-sheet {
+    transition: none !important;
+  }
+
+  .primary-button:active:not(:disabled),
+  .secondary-button:active:not(:disabled),
+  .account-panel .primary-button:active:not(:disabled),
+  .account-panel .secondary-button:active:not(:disabled),
+  .plan-card .primary-button:active:not(:disabled),
+  .plan-card .secondary-button:active:not(:disabled),
+  .journal-secondary-button:active:not(:disabled),
+  .journal-icon-btn:active:not(:disabled),
+  .journal-sheet-close:active:not(:disabled),
+  .journal-tag-toggle:active,
+  .journal-choice span:active,
+  .icon-button:active:not(:disabled),
+  .live-badge:active,
+  .calendar-day:active,
+  .bottom-link:not(.bottom-link-primary):active svg {
+    transform: none !important;
+  }
+}

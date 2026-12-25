@@ -474,7 +474,7 @@ export async function deleteTradeFromAccount(tradeId: string, userId: string): P
   }
 }
 
-export function useTrades(): TradeEntry[] {
+function useTradesQuery(): { trades: TradeEntry[]; loading: boolean } {
   const client = getSupabaseClient();
   const queryClient = useQueryClient();
   const sessionQuery = useQuery({
@@ -505,8 +505,22 @@ export function useTrades(): TradeEntry[] {
     };
   }, [queryClient, userId]);
 
-  if (sessionQuery.isPending || sessionQuery.isError) return [];
-  return tradesQuery.data ?? localTradesForUser(userId);
+  // Keep first render identical on the server (no storage access) and the client.
+  if (sessionQuery.isPending) return { trades: [], loading: true };
+  if (sessionQuery.isError) return { trades: [], loading: false };
+  const localTrades = localTradesForUser(userId);
+  return {
+    trades: tradesQuery.data ?? localTrades,
+    loading: !tradesQuery.data && tradesQuery.isPending && localTrades.length === 0,
+  };
+}
+
+export function useTrades(): TradeEntry[] {
+  return useTradesQuery().trades;
+}
+
+export function useTradesState(): { trades: TradeEntry[]; loading: boolean } {
+  return useTradesQuery();
 }
 
 export function readDailyRiskLimit(): number {

@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Activity, Target, TrendingUp } from "lucide-react";
-import { VaultShell, PageHeading, TradeList } from "@/components/vault";
+import { VaultShell, PageHeading, TradeList, TradeListSkeleton } from "@/components/vault";
 import { ActiveSessionWidget, DailyRiskWidget, FearGreedWidget } from "@/components/live-widgets";
-import { useTrades } from "@/lib/trades";
+import { Skeleton } from "@/components/skeleton";
+import { useTradesState } from "@/lib/trades";
 import { useLanguage } from "@/lib/i18n";
 
 export const Route = createFileRoute("/")({
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/")({
 
 function Index() {
   const { t } = useLanguage();
-  const trades = useTrades();
+  const { trades, loading } = useTradesState();
   const netProfit = trades.reduce((sum, trade) => sum + trade.pnlUsd, 0);
   const wins = trades.filter((trade) => trade.outcome === "Win").length;
   const losses = trades.filter((trade) => trade.outcome === "Loss").length;
@@ -57,31 +58,52 @@ function Index() {
       <section
         className="portfolio-summary"
         aria-label={t("Journal performance", "ဂျာနယ် စွမ်းဆောင်ရည်")}
+        aria-busy={loading || undefined}
       >
         <div className="portfolio-lead">
           <span className="stat-top">REALIZED P&amp;L</span>
-          <strong className="portfolio-profit">{formatUsd(netProfit)}</strong>
-          <span className="portfolio-balance">
-            {t(
-              `${trades.length} logged trade${trades.length === 1 ? "" : "s"} · browser journal`,
-              `Trade ${trades.length} ခု မှတ်တမ်းတင် · browser ဂျာနယ်`,
-            )}
-          </span>
+          {loading ? (
+            <>
+              <Skeleton className="h-10 w-44 max-w-full" />
+              <Skeleton className="h-3 w-36 max-w-full" />
+            </>
+          ) : (
+            <>
+              <strong className="portfolio-profit">{formatUsd(netProfit)}</strong>
+              <span className="portfolio-balance">
+                {t(
+                  `${trades.length} logged trade${trades.length === 1 ? "" : "s"} · browser journal`,
+                  `Trade ${trades.length} ခု မှတ်တမ်းတင် · browser ဂျာနယ်`,
+                )}
+              </span>
+            </>
+          )}
         </div>
         <div className="portfolio-metrics">
-          <Stat
-            label="WIN RATE"
-            value={winRate}
-            {...(closedTrades ? { suffix: "%" } : {})}
-            icon={<Target size={16} />}
-          />
-          <Stat label="AVG. R:R" value={averageRr} icon={<TrendingUp size={16} />} />
-          <Stat
-            label={t("PLAN-RATED SETUPS", "PLAN အတိုင်း SETUP များ")}
-            value={planRate}
-            {...(trades.length ? { suffix: "%" } : {})}
-            icon={<Activity size={16} />}
-          />
+          {loading ? (
+            Array.from({ length: 3 }, (_, i) => (
+              <div key={i} className="portfolio-stat">
+                <Skeleton className="h-2.5 w-20" />
+                <Skeleton className="mt-3 h-5 w-16" />
+              </div>
+            ))
+          ) : (
+            <>
+              <Stat
+                label="WIN RATE"
+                value={winRate}
+                {...(closedTrades ? { suffix: "%" } : {})}
+                icon={<Target size={16} />}
+              />
+              <Stat label="AVG. R:R" value={averageRr} icon={<TrendingUp size={16} />} />
+              <Stat
+                label={t("PLAN-RATED SETUPS", "PLAN အတိုင်း SETUP များ")}
+                value={planRate}
+                {...(trades.length ? { suffix: "%" } : {})}
+                icon={<Activity size={16} />}
+              />
+            </>
+          )}
         </div>
       </section>
       <section
@@ -104,7 +126,7 @@ function Index() {
             {t("View journal", "ဂျာနယ် ကြည့်ရန်")} <ArrowRight size={14} />
           </Link>
         </div>
-        <TradeList limit={3} />
+        {loading ? <TradeListSkeleton rows={3} /> : <TradeList limit={3} />}
       </section>
     </VaultShell>
   );
